@@ -100,3 +100,5 @@ body.dark .smart-urgent .smart-alert-tag{color:#f09485}body.dark .smart-summary 
 
 .smart-account-actions button:nth-child(3){grid-column:auto}
 .smart-account-actions button:last-child:nth-child(3){grid-column:span 2}
+
+.delete-overlay{position:fixed;inset:0;background:#111b;z-index:100;display:grid;place-items:center;padding:18px}.delete-dialog{width:min(100%,420px);max-height:90vh;overflow:auto;background:var(--panel)}.delete-dialog .row{justify-content:flex-end}.danger-action{background:#9e342b!important;color:#fff!important}.danger-text{color:#94372d!important}body.dark .danger-text{color:#f3a198!important}.delete-dialog h2{overflow-wrap:anywhere}

@@ -1,7 +1,7 @@
-/* EasyTraveler backup schema v4 — local-only, strict validation, non-destructive conflict resolution. */
+/* EasyTraveler backup schema v5 — local-only, strict validation, non-destructive conflict resolution. */
 (function(root){
   'use strict';
-  const FORMAT='easytraveler-backup',VERSION=4,MAX_BYTES=2*1024*1024,MAX_TRIPS=100,MAX_ITEMS=1000;
+  const FORMAT='easytraveler-backup',VERSION=5,MAX_BYTES=2*1024*1024,MAX_TRIPS=100,MAX_ITEMS=1000,MAX_DELETED=5000;
   const ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const modes=['Da sola/o','Coppia','Amici','Famiglia'],routes=['oneway','roundtrip','multileg'];
   const alerts=['Meteo','Trasporti','Prenotazioni','Budget','Sicurezza'];
@@ -33,28 +33,48 @@
     const start=date(t.start,'Partenza'),end=date(t.end,'Ritorno');if(start&&end&&end<start)error('Il ritorno precede la partenza.');
     const legs=t.legs===undefined?null:ETLegs.validate(t.legs);const routeType=t.routeType??(legs?'multileg':end?'roundtrip':'oneway'),savedReturnDate=date(t.savedReturnDate??'','Ritorno conservato');if(!routes.includes(routeType)||legs&&routeType!=='multileg'||routeType==='oneway'&&end)error('Tipo percorso incoerente.');const ids=legs?new Set(legs.map(x=>x.id)):new Set; if(legs&&(!ids.has(t.activeLegId)||t.destination!==ETLegs.summary(legs).destination||start!==ETLegs.summary(legs).start||end!==ETLegs.summary(legs).end))error('Itinerario incoerente.');if(!legs&&t.activeLegId!==undefined)error('Tappa attiva senza itinerario.');const activities=list(t.activities,MAX_ITEMS,'Attività',activity);if(activities.some(a=>legs?!ids.has(a.legId):a.legId!==undefined))error('Attività associata a una tappa non valida.');return {id:t.id.toLowerCase(),trip:text(t.trip,120,'Nome viaggio',false),destination:text(t.destination,160,'Destinazione'),budget:value(t.budget,'Budget'),expenses:list(t.expenses,MAX_ITEMS,'Spese',expense),activities,tasks:list(t.tasks,MAX_ITEMS,'Checklist',task),memories:list(t.memories,MAX_ITEMS,'Ricordi',memory),alerts:opts,notes:text(t.notes,50000,'Note'),dark:boolean(t.dark,'Tema'),mode:t.mode,routeType,savedReturnDate,start,end,participants:list(t.participants,30,'Partecipanti',v=>text(v,10000,'Partecipante')),...(legs?{legs,activeLegId:t.activeLegId}:{})}
   }
-  function canonicalBook(book){checkKeys(book,['schemaVersion','active','activeId','trips','device'],'Archivio');if(![2,3,VERSION].includes(book.schemaVersion))error('Versione archivio non supportata.');
-    if(book.schemaVersion===2&&book.trips?.some?.(t=>t.legs!==undefined||t.activeLegId!==undefined||t.activities?.some?.(a=>a.legId!==undefined)))error('Versione archivio incoerente.');if(book.schemaVersion<4&&book.trips?.some?.(t=>t.routeType!==undefined||t.savedReturnDate!==undefined))error('Versione percorso incoerente.');if(book.schemaVersion===4&&book.trips?.some?.(t=>t.routeType===undefined))error('Tipo percorso mancante.');const trips=list(book.trips,MAX_TRIPS,'Viaggi',canonicalTrip);if(!trips.length)error('Il backup non contiene viaggi.');
-    const ids=new Set(trips.map(t=>t.id));if(ids.size!==trips.length)error('Il file contiene identificatori duplicati.');
-    if(!isId(book.activeId)||!ids.has(book.activeId.toLowerCase()))error('Viaggio attivo non valido.');
-    const activeId=book.activeId.toLowerCase();const active=trips.findIndex(t=>t.id===activeId);checkKeys(book.device,['theme'],'Impostazioni dispositivo');if(!['dark','light'].includes(book.device.theme))error('Tema dispositivo non valido.');return {schemaVersion:VERSION,active,activeId,trips,device:{theme:book.device.theme}}
+  function canonicalBook(book){
+    checkKeys(book,['schemaVersion','active','activeId','trips','device','deletedTripIds'],'Archivio');if(![2,3,4,VERSION].includes(book.schemaVersion))error('Versione archivio non supportata.');
+    if(book.schemaVersion===2&&book.trips?.some?.(t=>t.legs!==undefined||t.activeLegId!==undefined||t.activities?.some?.(a=>a.legId!==undefined)))error('Versione archivio incoerente.');
+    if(book.schemaVersion<4&&book.trips?.some?.(t=>t.routeType!==undefined||t.savedReturnDate!==undefined))error('Versione percorso incoerente.');
+    if(book.schemaVersion>=4&&book.trips?.some?.(t=>t.routeType===undefined))error('Tipo percorso mancante.');
+    if(book.schemaVersion<5&&book.deletedTripIds!==undefined)error('Versione storico eliminazioni incoerente.');
+    const trips=list(book.trips,MAX_TRIPS,'Viaggi',canonicalTrip),ids=new Set(trips.map(t=>t.id));if(ids.size!==trips.length)error('Il file contiene identificatori duplicati.');
+    const deletedTripIds=book.schemaVersion===5?list(book.deletedTripIds,MAX_DELETED,'Storico eliminazioni',x=>{if(!isId(x))error('Identificatore eliminato non valido.');return x.toLowerCase()}):[];
+    if(new Set(deletedTripIds).size!==deletedTripIds.length||deletedTripIds.some(x=>ids.has(x)))error('Storico eliminazioni incoerente.');
+    let activeId=null,active=-1;
+    if(trips.length){if(!isId(book.activeId)||!ids.has(book.activeId.toLowerCase()))error('Viaggio attivo non valido.');activeId=book.activeId.toLowerCase();active=trips.findIndex(t=>t.id===activeId)}
+    else if(book.schemaVersion!==5||book.activeId!==null||book.active!==-1)error('Archivio vuoto non valido.');
+    checkKeys(book.device,['theme'],'Impostazioni dispositivo');if(!['dark','light'].includes(book.device.theme))error('Tema dispositivo non valido.');
+    return {schemaVersion:VERSION,active,activeId,trips,device:{theme:book.device.theme},deletedTripIds}
   }
   function encode(book){const canonical=canonicalBook(book),version=VERSION;canonical.schemaVersion=version;const out={format:FORMAT,schemaVersion:version,exportedAt:new Date().toISOString(),book:canonical};const s=JSON.stringify(out,null,2);if(new TextEncoder().encode(s).length>MAX_BYTES)error('Archivio troppo grande: limite 2 MB.');return s}
   function decode(s){if(typeof s!=='string'||new TextEncoder().encode(s).length>MAX_BYTES)error('File troppo grande: limite 2 MB.');let o;try{o=JSON.parse(s.replace(/^\uFEFF/,''))}catch(e){error('File JSON non valido.')}
-    rejectDanger(o);checkKeys(o,['format','schemaVersion','exportedAt','book'],'Backup');if(o.format!==FORMAT||![2,3,VERSION].includes(o.schemaVersion)||o.book?.schemaVersion!==o.schemaVersion)error('Formato o versione del backup non supportati.');
+    rejectDanger(o);checkKeys(o,['format','schemaVersion','exportedAt','book'],'Backup');if(o.format!==FORMAT||![2,3,4,VERSION].includes(o.schemaVersion)||o.book?.schemaVersion!==o.schemaVersion)error('Formato o versione del backup non supportati.');
     if(typeof o.exportedAt!=='string'||!Number.isFinite(Date.parse(o.exportedAt)))error('Data del backup non valida.');return canonicalBook(o.book)}
-  function plan(local,incoming){const current=canonicalBook(local),other=canonicalBook(incoming),byId=new Map(current.trips.map(x=>[x.id,x]));
-    const out={newTrips:[],identical:[],conflicts:[]};for(const t of other.trips){const old=byId.get(t.id);if(!old)out.newTrips.push(t);else if(JSON.stringify(old)===JSON.stringify(t))out.identical.push(t);else out.conflicts.push({id:t.id,local:old,incoming:t})}return out}
+  function plan(local,incoming){
+    const current=canonicalBook(local),other=canonicalBook(incoming),byId=new Map(current.trips.map(x=>[x.id,x])),deleted=new Set(current.deletedTripIds);
+    const out={newTrips:[],identical:[],conflicts:[],restores:[],remoteDeletes:[]};
+    for(const t of other.trips){const old=byId.get(t.id);if(deleted.has(t.id))out.restores.push({id:t.id,incoming:t});else if(!old)out.newTrips.push(t);else if(JSON.stringify(old)===JSON.stringify(t))out.identical.push(t);else out.conflicts.push({id:t.id,local:old,incoming:t})}
+    for(const id of other.deletedTripIds)if(byId.has(id))out.remoteDeletes.push({id,local:byId.get(id)});
+    return out;
+  }
   function copyWithNewId(t,used,suffix){const x=clone(t);x.id=fresh(used);x.trip=x.trip.slice(0,120-suffix.length)+suffix;return x}
-  function apply(local,incoming,choices,options={}){const current=canonicalBook(local),other=canonicalBook(incoming),diff=plan(current,other),used=new Set(current.trips.map(t=>t.id));
-    const trips=clone(current.trips);let importedActive=other.activeId;let added=0,copied=0,restored=0,skipped=diff.identical.length;
+  function removeTrip(book,tripId){const current=canonicalBook(book),index=current.trips.findIndex(t=>t.id===tripId);if(index<0)error('Viaggio non trovato.');if(current.deletedTripIds.length>=MAX_DELETED)error('Storico eliminazioni pieno.');const trips=current.trips.filter(t=>t.id!==tripId),deletedTripIds=[...current.deletedTripIds,tripId];const activeId=current.activeId===tripId?(trips[Math.min(index,trips.length-1)]?.id||null):current.activeId;return canonicalBook({schemaVersion:VERSION,active:activeId?trips.findIndex(x=>x.id===activeId):-1,activeId,trips,device:current.device,deletedTripIds})}
+  function apply(local,incoming,choices,options={}){
+    const current=canonicalBook(local),other=canonicalBook(incoming),diff=plan(current,other),used=new Set([...current.trips.map(t=>t.id),...current.deletedTripIds,...other.deletedTripIds]);
+    let trips=clone(current.trips),importedActive=other.activeId,added=0,copied=0,restored=0,skipped=diff.identical.length,deleted=0,restoredDeleted=0,skippedDeleted=0;const tombstones=new Set(current.deletedTripIds);
+    for(const c of diff.remoteDeletes){const choice=choices&&choices['delete:'+c.id];if(!['keep','delete'].includes(choice))error('Scegli come gestire i viaggi eliminati nel backup.');if(choice==='delete'){trips=trips.filter(t=>t.id!==c.id);tombstones.add(c.id);deleted++}else skipped++}
+    for(const id of other.deletedTripIds)if(!trips.some(t=>t.id===id))tombstones.add(id);
+    for(const c of diff.restores){const choice=choices&&choices['restore:'+c.id];if(!['skip','restore'].includes(choice))error('Scegli se ripristinare i viaggi eliminati in precedenza.');if(choice==='restore'){tombstones.delete(c.id);trips.push(clone(c.incoming));restoredDeleted++}else skippedDeleted++}
     for(const t of diff.newTrips){used.add(t.id);trips.push(clone(t));added++}
-    for(const c of diff.conflicts){const choice=choices&&choices[c.id];if(!['local','both','import'].includes(choice))error('Scegli come risolvere tutti i conflitti.');
-      if(choice==='local'){skipped++;continue}
+    for(const c of diff.conflicts){const choice=choices&&choices[c.id];if(!['local','both','import'].includes(choice))error('Scegli come risolvere tutti i conflitti.');if(choice==='local'){skipped++;continue}
       if(choice==='both'){const copy=copyWithNewId(c.incoming,used,' (copia importata)');trips.push(copy);if(importedActive===c.id)importedActive=copy.id;copied++;continue}
       const i=trips.findIndex(t=>t.id===c.id);trips.push(copyWithNewId(c.local,used,' (copia precedente)'));trips[i]=clone(c.incoming);restored++;
     }
-    const result=canonicalBook({schemaVersion:VERSION,activeId:options.restoreActive?importedActive:current.activeId,trips,device:options.restoreSettings?other.device:current.device});return {book:result,added,copied,restored,skipped};
+    const proposed=options.restoreActive?importedActive:current.activeId,activeId=trips.some(t=>t.id===proposed)?proposed:trips.some(t=>t.id===current.activeId)?current.activeId:trips[0]?.id||null;
+    const result=canonicalBook({schemaVersion:VERSION,active:activeId?trips.findIndex(t=>t.id===activeId):-1,activeId,trips,device:options.restoreSettings?other.device:current.device,deletedTripIds:[...tombstones]});
+    return {book:result,added,copied,restored,skipped,deleted,restoredDeleted,skippedDeleted};
   }
-  root.ETBackup={VERSION,MAX_BYTES,isId,id,ensureIds,encode,decode,plan,apply};
+  root.ETBackup={VERSION,MAX_BYTES,isId,id,ensureIds,encode,decode,plan,apply,removeTrip};
 })(window);
