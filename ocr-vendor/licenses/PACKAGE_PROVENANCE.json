@@ -1,0 +1,42 @@
+[
+  {
+    "version": "4.10.38",
+    "sha256": "1011B38553532D7078C59F26B15A471F8DAE00F101B60E2ADD9B8511737A1CE0",
+    "name": "pdfjs-dist",
+    "license": "Apache-2.0",
+    "source": "https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-4.10.38.tgz",
+    "integrity": "sha512-/Y3fcFrXEAsMjJXeL9J8+ZG9U01LbuWaYypvDW2ycW1jL269L3js3DVBjDJ0Up9Np1uqDXsDrRihHANhZOlwdQ=="
+  },
+  {
+    "version": "6.0.1",
+    "sha256": "4A208F2560A527EA9FC339BA2FDF125C13BCA6638C194A149379601A1418D0ED",
+    "name": "tesseract.js",
+    "license": "Apache-2.0",
+    "source": "https://registry.npmjs.org/tesseract.js/-/tesseract.js-6.0.1.tgz",
+    "integrity": "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA=="
+  },
+  {
+    "version": "6.0.0",
+    "sha256": "197B53B6BC42B7270C99B079E438992096D71A2B9B8237C6349491BD22FBD5A0",
+    "name": "tesseract.js-core",
+    "license": "Apache-2.0",
+    "source": "https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-6.0.0.tgz",
+    "integrity": "sha512-1Qncm/9oKM7xgrQXZXNB+NRh19qiXGhxlrR8EwFbK5SaUbPZnS5OMtP/ghtqfd23hsr1ZvZbZjeuAGcMxd/ooA=="
+  },
+  {
+    "version": "1.0.0",
+    "sha256": "54D34EA85750346D5F2E2AA552856E4BFF0C518278FCB44353F448D1AA29F8CA",
+    "name": "@tesseract.js-data/ita",
+    "license": "MIT",
+    "source": "https://registry.npmjs.org/@tesseract.js-data/ita/-/ita-1.0.0.tgz",
+    "integrity": "sha512-Sx19NVYve5VAxEBDL6CWTX+evlvzV+iAS5ejJywcHVsmir/C9Tzw2fExoh97QFc06t48tYZA8VrMobsBzMAEhA=="
+  },
+  {
+    "version": "1.0.0",
+    "sha256": "C9BDDF2E2F0A214AC7918F3F4A3CAF45E09CE8674FE26662AE7787AC8927F7BB",
+    "name": "@tesseract.js-data/eng",
+    "license": "MIT",
+    "source": "https://registry.npmjs.org/@tesseract.js-data/eng/-/eng-1.0.0.tgz",
+    "integrity": "sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg=="
+  }
+]
