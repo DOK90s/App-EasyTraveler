@@ -1,0 +1,60 @@
+/* EasyTraveler backup schema v2 — local-only, strict validation, non-destructive conflict resolution. */
+(function(root){
+  'use strict';
+  const FORMAT='easytraveler-backup',VERSION=2,MAX_BYTES=2*1024*1024,MAX_TRIPS=100,MAX_ITEMS=1000;
+  const ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const modes=['Da sola/o','Coppia','Amici','Famiglia'];
+  const alerts=['Meteo','Trasporti','Prenotazioni','Budget','Sicurezza'];
+  const clone=v=>JSON.parse(JSON.stringify(v));
+  function id(){if(root.crypto.randomUUID)return root.crypto.randomUUID();const a=root.crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
+  const isId=v=>typeof v==='string'&&ID_RE.test(v);
+  function fresh(used){let n;do{n=id()}while(used.has(n));used.add(n);return n}
+  function ensureIds(trips){const used=new Set;return trips.map(t=>{if(isId(t.id))t.id=t.id.toLowerCase();if(!isId(t.id)||used.has(t.id)){t.id=fresh(used)}else used.add(t.id);return t})}
+  const error=(s)=>{throw new Error(s)};
+  const plain=o=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.getPrototypeOf(o)===Object.prototype;
+  function checkKeys(o,allowed,label){if(!plain(o))error(label+': oggetto non valido.');for(const k of Object.keys(o))if(!allowed.includes(k))error(label+': campo non supportato.')}
+  function rejectDanger(x,depth=0){if(depth>14)error('Struttura del file troppo complessa.');if(x&&typeof x==='object'){for(const k of Object.keys(x)){if(['__proto__','prototype','constructor'].includes(k))error('File bloccato: struttura non sicura.');rejectDanger(x[k],depth+1)}}}
+  function text(v,max,label,empty=true){if(typeof v!=='string'||v.length>max||(!empty&&!v.trim()))error(label+': testo non valido.');return v}
+  function boolean(v,label){if(typeof v!=='boolean')error(label+': valore non valido.');return v}
+  function value(v,label){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e12)error(label+': importo non valido.');return v}
+  function date(v,label){if(v==='')return '';if(typeof v!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v))error(label+': data non valida.');const d=new Date(v+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v)error(label+': data non valida.');return v}
+  function time(v,label){if(typeof v!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v))error(label+': ora non valida.');return v}
+  function list(v,max,label,fn){if(!Array.isArray(v)||v.length>max)error(label+': elenco non valido.');return v.map(x=>fn(x))}
+  function activity(o){checkKeys(o,['title','time','fixed','date','location'],'Attività');return {title:text(o.title,10000,'Attività',false),time:time(o.time,'Attività'),fixed:boolean(o.fixed,'Attività'),date:date(o.date??'','Attività'),location:text(o.location??'',10000,'Luogo')}}
+  function expense(o){checkKeys(o,['title','amount','payer'],'Spesa');return {title:text(o.title,10000,'Spesa',false),amount:value(o.amount,'Spesa'),payer:text(o.payer,10000,'Persona',false)}}
+  function task(o){checkKeys(o,['title','who','done'],'Checklist');return {title:text(o.title,10000,'Checklist',false),who:text(o.who,10000,'Assegnazione',false),done:boolean(o.done,'Checklist')}}
+  function memory(v,depth=0){if(depth>5)error('Ricordi: struttura troppo annidata.');if(v===null||typeof v==='boolean')return v;if(typeof v==='number'&&Number.isFinite(v))return v;if(typeof v==='string')return text(v,50000,'Ricordo');
+    if(Array.isArray(v))return list(v,100,'Ricordi',x=>memory(x,depth+1));if(!plain(v))error('Ricordo non valido.');const keys=Object.keys(v);if(keys.length>40)error('Ricordo troppo complesso.');const out={};for(const k of keys){text(k,120,'Ricordo');if(['__proto__','prototype','constructor'].includes(k))error('Ricordo non sicuro.');out[k]=memory(v[k],depth+1)}return out}
+  function canonicalTrip(t){
+    checkKeys(t,['id','trip','destination','budget','expenses','activities','tasks','memories','alerts','notes','dark','mode','start','end','participants'],'Viaggio');
+    if(!isId(t.id))error('Identificatore del viaggio non valido.');
+    if(!modes.includes(t.mode))error('Tipo di viaggio non valido.');
+    checkKeys(t.alerts,alerts,'Avvisi');const opts={};for(const k of alerts)opts[k]=boolean(t.alerts[k],'Avvisi');
+    const start=date(t.start,'Partenza'),end=date(t.end,'Ritorno');if(start&&end&&end<start)error('Il ritorno precede la partenza.');
+    return {id:t.id.toLowerCase(),trip:text(t.trip,120,'Nome viaggio',false),destination:text(t.destination,160,'Destinazione'),budget:value(t.budget,'Budget'),expenses:list(t.expenses,MAX_ITEMS,'Spese',expense),activities:list(t.activities,MAX_ITEMS,'Attività',activity),tasks:list(t.tasks,MAX_ITEMS,'Checklist',task),memories:list(t.memories,MAX_ITEMS,'Ricordi',memory),alerts:opts,notes:text(t.notes,50000,'Note'),dark:boolean(t.dark,'Tema'),mode:t.mode,start,end,participants:list(t.participants,30,'Partecipanti',v=>text(v,10000,'Partecipante'))}
+  }
+  function canonicalBook(book){checkKeys(book,['schemaVersion','active','activeId','trips','device'],'Archivio');if(book.schemaVersion!==VERSION)error('Versione archivio non supportata.');
+    const trips=list(book.trips,MAX_TRIPS,'Viaggi',canonicalTrip);if(!trips.length)error('Il backup non contiene viaggi.');
+    const ids=new Set(trips.map(t=>t.id));if(ids.size!==trips.length)error('Il file contiene identificatori duplicati.');
+    if(!isId(book.activeId)||!ids.has(book.activeId.toLowerCase()))error('Viaggio attivo non valido.');
+    const activeId=book.activeId.toLowerCase();const active=trips.findIndex(t=>t.id===activeId);checkKeys(book.device,['theme'],'Impostazioni dispositivo');if(!['dark','light'].includes(book.device.theme))error('Tema dispositivo non valido.');return {schemaVersion:VERSION,active,activeId,trips,device:{theme:book.device.theme}}
+  }
+  function encode(book){const out={format:FORMAT,schemaVersion:VERSION,exportedAt:new Date().toISOString(),book:canonicalBook(book)};const s=JSON.stringify(out,null,2);if(new TextEncoder().encode(s).length>MAX_BYTES)error('Archivio troppo grande: limite 2 MB.');return s}
+  function decode(s){if(typeof s!=='string'||new TextEncoder().encode(s).length>MAX_BYTES)error('File troppo grande: limite 2 MB.');let o;try{o=JSON.parse(s.replace(/^\uFEFF/,''))}catch(e){error('File JSON non valido.')}
+    rejectDanger(o);checkKeys(o,['format','schemaVersion','exportedAt','book'],'Backup');if(o.format!==FORMAT||o.schemaVersion!==VERSION)error('Formato o versione del backup non supportati.');
+    if(typeof o.exportedAt!=='string'||!Number.isFinite(Date.parse(o.exportedAt)))error('Data del backup non valida.');return canonicalBook(o.book)}
+  function plan(local,incoming){const current=canonicalBook(local),other=canonicalBook(incoming),byId=new Map(current.trips.map(x=>[x.id,x]));
+    const out={newTrips:[],identical:[],conflicts:[]};for(const t of other.trips){const old=byId.get(t.id);if(!old)out.newTrips.push(t);else if(JSON.stringify(old)===JSON.stringify(t))out.identical.push(t);else out.conflicts.push({id:t.id,local:old,incoming:t})}return out}
+  function copyWithNewId(t,used,suffix){const x=clone(t);x.id=fresh(used);x.trip=x.trip.slice(0,120-suffix.length)+suffix;return x}
+  function apply(local,incoming,choices,options={}){const current=canonicalBook(local),other=canonicalBook(incoming),diff=plan(current,other),used=new Set(current.trips.map(t=>t.id));
+    const trips=clone(current.trips);let importedActive=other.activeId;let added=0,copied=0,restored=0,skipped=diff.identical.length;
+    for(const t of diff.newTrips){used.add(t.id);trips.push(clone(t));added++}
+    for(const c of diff.conflicts){const choice=choices&&choices[c.id];if(!['local','both','import'].includes(choice))error('Scegli come risolvere tutti i conflitti.');
+      if(choice==='local'){skipped++;continue}
+      if(choice==='both'){const copy=copyWithNewId(c.incoming,used,' (copia importata)');trips.push(copy);if(importedActive===c.id)importedActive=copy.id;copied++;continue}
+      const i=trips.findIndex(t=>t.id===c.id);trips.push(copyWithNewId(c.local,used,' (copia precedente)'));trips[i]=clone(c.incoming);restored++;
+    }
+    const result=canonicalBook({schemaVersion:VERSION,activeId:options.restoreActive?importedActive:current.activeId,trips,device:options.restoreSettings?other.device:current.device});return {book:result,added,copied,restored,skipped};
+  }
+  root.ETBackup={VERSION,MAX_BYTES,isId,id,ensureIds,encode,decode,plan,apply};
+})(window);

@@ -8,6 +8,7 @@
   function cleanTrip(t){
     const base=clone(seed);
     const x={...base,...t};
+    x.id=ETBackup.isId(x.id)?x.id:ETBackup.id();
     x.trip=String(x.trip||'Nuovo viaggio').slice(0,120);
     x.destination=String(x.destination||'').slice(0,160);
     x.mode=modes.includes(x.mode)?x.mode:'Da sola/o';
@@ -23,13 +24,14 @@
   let book, editIndex=-1, tripEditor=false;
   try { const data=JSON.parse(localStorage.getItem(key)||'null');
     if(data && Array.isArray(data.trips) && data.trips.length && Number.isInteger(data.active) && data.active>=0 && data.active<data.trips.length)
-      book={active:data.active,trips:data.trips.map(cleanTrip)};
+      book={active:data.active,trips:data.trips.map(cleanTrip),device:data.device};
   }catch(e){}
   if(!book) book={active:0,trips:[cleanTrip(state)]};
+  book.trips=ETBackup.ensureIds(book.trips);book.schemaVersion=ETBackup.VERSION;book.activeId=book.trips[book.active].id;
   state=clone(book.trips[book.active]);
-  let themeDark=state.dark;try{const t=localStorage.getItem('easytraveler-theme');if(t!==null)themeDark=t==='dark';}catch(e){}state.dark=themeDark;
+  let themeDark=state.dark;try{const t=localStorage.getItem('easytraveler-theme');if(t!==null)themeDark=t==='dark';else if(book.device&&['dark','light'].includes(book.device.theme))themeDark=book.device.theme==='dark';}catch(e){}state.dark=themeDark;book.device={theme:themeDark?'dark':'light'};
   function persist(){
-    book.trips[book.active]=clone(state);
+    book.trips[book.active]=clone(state);book.schemaVersion=ETBackup.VERSION;book.activeId=state.id;book.device={theme:themeDark?'dark':'light'};
     try{localStorage.setItem(key,JSON.stringify(book));}catch(e){document.getElementById('v5-status').textContent='Salvataggio non riuscito: memoria del dispositivo piena o bloccata.';}
   }
   const main=document.querySelector('main.app');
@@ -80,11 +82,56 @@
     ${panel('<div class="service-label">Funzionalità in arrivo</div><h2 style="margin-top:5px">Compagno di viaggio</h2><p class="service-note">Meteo in tempo reale, suggerimenti AI, sincronizzazione e notifiche condivise non sono ancora attivi. Per ora i dati rimangono su questo dispositivo.</p>')}
     <div class="status-strip"><span class="status-dot ${navigator.onLine?'':'offline'}"></span><span id="local-connection">${navigator.onLine?'Online · dati locali':'Offline · dati locali'}</span></div>`;
   }
+  let pendingBackup=null, backupStatus='', backupBusy=false, backupReadToken=0;
+  let backupChoices={};let backupOptions={restoreActive:true,restoreSettings:true};
+  function fileShareAvailable(){try{return typeof File==='function'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[new File(['{}'],'EasyTraveler-backup.json',{type:'application/json'})]});}catch(e){return false}}
+  function backupBook(){persist();return clone(book)}
+  function showBackup(){const nav=document.querySelector('#content > .row');if(nav&&!nav.querySelector('[data-sync-tab]')){const b=document.createElement('button');b.type='button';b.dataset.syncTab='true';b.className=more==='sync'?'':'secondary';b.textContent='Backup e account';b.onclick=()=>moreTab('sync');nav.append(b)}
+    if(more!=='sync')return;
+    const c=document.getElementById('content');
+    let review='';
+    if(pendingBackup){
+      const diff=pendingBackup.diff;
+      const summary=t=>esc(t.destination||'Destinazione non definita')+' · '+esc(t.start?niceDate(t.start):'Date da definire')+' · '+esc(money(t.budget))+' budget · '+t.activities.length+' tappe · '+t.tasks.length+' preparativi';
+      const detailed=t=>esc(JSON.stringify({periodo:[t.start,t.end],partecipanti:t.participants,budget:t.budget,spese:t.expenses,agenda:t.activities,checklist:t.tasks,note:t.notes,ricordi:t.memories,avvisi:t.alerts,tipo:t.mode},null,2));
+      review=panel(`<div class="service-label">Controllo prima dell’importazione</div><h2 style="margin-top:5px">Rivedi il backup</h2><p class="muted">${diff.newTrips.length} nuovi · ${diff.identical.length} già identici · ${diff.conflicts.length} conflitti. Nessuna modifica applicata.</p>
+        ${diff.newTrips.length?'<p><b>Nuovi viaggi:</b> '+diff.newTrips.map(t=>esc(t.trip)).join(', ')+'</p>':''}
+        ${diff.conflicts.map(x=>`<section class="backup-conflict"><h3>${esc(x.local.trip)}</h3><div class="backup-compare"><div><small>SU QUESTO DISPOSITIVO</small><p>${summary(x.local)}</p></div><div><small>DAL BACKUP</small><p>${summary(x.incoming)}</p></div></div><details><summary>Confronta tutti i dati</summary><h4>Locale</h4><pre>${detailed(x.local)}</pre><h4>Backup</h4><pre>${detailed(x.incoming)}</pre></details><div role="radiogroup" aria-label="Risoluzione del conflitto" class="backup-choices">${[['local','Mantieni il viaggio locale'],['both','Mantieni entrambi (nuova copia importata)'],['import','Usa il backup e conserva la versione locale come copia']].map(([value,label])=>`<label class="backup-choice"><input type="radio" name="conflict-${x.id}" value="${value}" ${backupChoices[x.id]===value?'checked':''} onchange="ET52.choose('${x.id}',this.value)"> <span>${label}</span></label>`).join('')}</div></section>`).join('')}
+        <div class="backup-choices"><label class="backup-choice"><input type="checkbox" id="backup-restore-theme" onchange="ET52.option('restoreSettings',this.checked)" ${backupOptions.restoreSettings?'checked':''}> <span>Ripristina le impostazioni del dispositivo (tema ${pendingBackup.incoming.device.theme==='dark'?'scuro':'chiaro'})</span></label><label class="backup-choice"><input type="checkbox" id="backup-restore-active" onchange="ET52.option('restoreActive',this.checked)" ${backupOptions.restoreActive?'checked':''}> <span>Apri il viaggio selezionato nel backup</span></label></div><div class="notice">L’importazione non elimina viaggi esistenti. Se scegli la versione del backup, la precedente viene conservata come copia indipendente.</div><div class="row"><button id="backup-apply" onclick="ET52.applyBackup()" ${diff.conflicts.every(x=>backupChoices[x.id])?'':'disabled'}>Applica importazione</button><button class="secondary" onclick="ET52.cancelBackup()">Annulla</button></div>`);
+    }
+    c.insertAdjacentHTML('beforeend',panel(`<div class="service-label">Modalità privata · offline</div><h2 style="margin-top:5px">Backup dei viaggi</h2><p>Un file JSON contiene viaggi, agenda, budget, checklist, note, tema e avvisi. Ripristinalo anche dopo aver cancellato i dati del browser.</p><div class="backup-count"><span class="stat">${book.trips.length}</span><span>${book.trips.length===1?'viaggio salvato':'viaggi salvati'}<br><small>Solo su questo dispositivo</small></span></div><div class="backup-actions"><button onclick="ET52.download()">Scarica backup</button><label class="backup-file-label">Ripristina da File<input type="file" id="backup-file" accept=".json,application/json" onchange="ET52.readFile(this.files[0])" ${backupBusy?'disabled':''}></label>${fileShareAvailable()?'<button type="button" class="secondary backup-share" onclick="ET52.shareFile()">Salva/condividi backup</button>':''}</div><p class="service-note">Su iPhone salva il backup nell’app File (Download o Su iPhone); su Android nella cartella Download. Il file rimane fuori dai dati del browser e può essere recuperato dopo la cancellazione dei dati del sito. Nessun backup è creato automaticamente. Il JSON non è cifrato: conservalo in un luogo privato.</p><div role="status" id="backup-result">${backupBusy?'Controllo del file…':esc(backupStatus)}</div>`)+review+panel(ETAccount.html({render,book:backupBook,reviewCloud(incoming,version){const current=backupBook();pendingBackup={incoming,diff:ETBackup.plan(current,incoming),snapshot:JSON.stringify(current),cloudVersion:version};backupChoices={};backupOptions={restoreActive:true,restoreSettings:true};backupStatus='Backup cloud ricevuto. Rivedi prima di applicare.'},cancelCloud(){if(pendingBackup?.cloudVersion){pendingBackup=null;backupChoices={};backupStatus='Importazione cloud annullata.'}}})));
+  }
+  window.ET52={
+    download(){
+      try{const json=ETBackup.encode(backupBook()),blob=new Blob([json],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='EasyTraveler-backup-'+localDay()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);backupStatus='Backup preparato. Controlla la cartella dei file scaricati.';render()}catch(e){backupStatus='Impossibile esportare: '+e.message;render()}
+    },
+    async shareFile(){try{if(!fileShareAvailable()){backupStatus='Usa Scarica backup JSON per salvare nell’app File.';render();return}const json=ETBackup.encode(backupBook()),file=new File([json],'EasyTraveler-backup-'+localDay()+'.json',{type:'application/json'});await navigator.share({files:[file],title:'Backup EasyTraveler'});backupStatus='Condivisione conclusa. Verifica di aver selezionato Salva su File.';render()}catch(e){backupStatus=e.name==='AbortError'?'Salvataggio annullato.':'Non è stato possibile aprire il menu di condivisione. Usa Scarica backup JSON.';render()}},
+    option(k,v){if(['restoreActive','restoreSettings'].includes(k))backupOptions[k]=Boolean(v)},
+    readFile(file){const token=++backupReadToken;pendingBackup=null;backupChoices={};backupOptions={restoreActive:true,restoreSettings:true};backupStatus='';
+      if(!file){backupBusy=false;render();return}
+      if(file.size>ETBackup.MAX_BYTES){backupBusy=false;backupStatus='File troppo grande: limite 2 MB. Nessun dato modificato.';render();return}
+      backupBusy=true;render();const reader=new FileReader();
+      reader.onload=()=>{if(token!==backupReadToken)return;backupBusy=false;try{const incoming=ETBackup.decode(String(reader.result)),current=backupBook();pendingBackup={incoming,diff:ETBackup.plan(current,incoming),snapshot:JSON.stringify(current)};backupStatus='File valido. Rivedi le modifiche prima di applicarle.'}catch(e){backupStatus='Importazione bloccata: '+e.message+' Nessun dato modificato.'}render()};
+      reader.onerror=()=>{if(token!==backupReadToken)return;backupBusy=false;backupStatus='Impossibile leggere il file. Nessun dato modificato.';render()};reader.readAsText(file);
+    },
+    choose(id,value){if(!pendingBackup||!pendingBackup.diff.conflicts.some(x=>x.id===id)||!['local','both','import'].includes(value))return;backupChoices[id]=value;const btn=document.getElementById('backup-apply');if(btn)btn.disabled=!pendingBackup.diff.conflicts.every(x=>backupChoices[x.id])},
+    cancelBackup(){backupReadToken++;backupBusy=false;pendingBackup=null;backupChoices={};backupOptions={restoreActive:true,restoreSettings:true};backupStatus='Importazione annullata. Nessun dato modificato.';render()},
+    applyBackup(){
+      if(!pendingBackup)return;
+      try{const current=backupBook();if(JSON.stringify(current)!==pendingBackup.snapshot){pendingBackup.diff=ETBackup.plan(current,pendingBackup.incoming);pendingBackup.snapshot=JSON.stringify(current);backupChoices={};backupStatus='I dati locali sono cambiati. Rivedi di nuovo le scelte.';render();return}
+        const result=ETBackup.apply(current,pendingBackup.incoming,backupChoices,backupOptions);
+        localStorage.setItem(key,JSON.stringify(result.book));
+        book=result.book;themeDark=book.device.theme==='dark';try{localStorage.setItem('easytraveler-theme',book.device.theme)}catch(e){}state=clone(book.trips[book.active]);state.dark=themeDark;editIndex=-1;tripEditor=false;
+        if(pendingBackup.cloudVersion)ETAccount.reviewed(pendingBackup.cloudVersion);pendingBackup=null;backupChoices={};backupOptions={restoreActive:true,restoreSettings:true};backupStatus='Importazione completata · '+result.added+' nuovi, '+result.copied+' copie importate, '+result.restored+' ripristinati con copia locale, '+result.skipped+' invariati.';render();
+      }catch(e){backupStatus='Importazione non applicata: '+e.message+' Nessun viaggio eliminato.';render()}
+    }
+  };
   render=function(){
     oldRender();
     bar.innerHTML=`<div class="flex"><label class="trip-selector"><small>IL TUO VIAGGIO</small><select aria-label="Seleziona viaggio" onchange="ET5.switchTrip(this.value)">${book.trips.map((t,i)=>'<option value="'+i+'"'+(i===book.active?' selected':'')+'>'+esc(i===book.active?state.trip:t.trip)+'</option>').join('')}</select></label><button class="secondary" onclick="ET5.newTrip()">+ Nuovo</button></div><div class="flex trip-meta"><small>${esc(state.mode)}${state.start?' · '+niceDate(state.start):''}${state.end?' – '+niceDate(state.end):''}</small><button class="text-btn" onclick="ET5.openEditor()">Modifica</button></div>${tripEditor?tripForm():''}<small id="v5-status" role="status"></small>`;
     if(tab==='agenda')document.getElementById('content').innerHTML=newAgenda();
     if(tab==='home') document.getElementById('content').innerHTML=dashboard();
+    if(tab==='more') showBackup();
     document.getElementById('heading').textContent=({home:'Il mio viaggio',agenda:'Agenda',map:'Mappe',discover:'Scopri',more:'Strumenti'})[tab];
     document.getElementById('theme').textContent=state.dark?'☀':'☾';
     document.querySelector('meta[name=theme-color]').content=state.dark?'#191a1c':'#f4efe6';
@@ -92,7 +139,7 @@
   };
   window.ET5={
     switchTrip(value){const i=Number(value);if(!Number.isInteger(i)||i<0||i>=book.trips.length)return;persist();book.active=i;state=clone(book.trips[i]);state.dark=themeDark;editIndex=-1;tripEditor=false;render();},
-    newTrip(){persist();const x=cleanTrip({...clone(seed),trip:'Nuovo viaggio',destination:'',budget:0,expenses:[],activities:[],tasks:[],notes:'',memories:[],start:'',end:'',participants:[],dark:state.dark});book.trips.push(x);book.active=book.trips.length-1;state=clone(x);editIndex=-1;tripEditor=true;render();bar.scrollIntoView({block:'start'});},
+    newTrip(){persist();const x=cleanTrip({...clone(seed),id:ETBackup.id(),trip:'Nuovo viaggio',destination:'',budget:0,expenses:[],activities:[],tasks:[],notes:'',memories:[],start:'',end:'',participants:[],dark:state.dark});book.trips.push(x);book.active=book.trips.length-1;state=clone(x);editIndex=-1;tripEditor=true;render();bar.scrollIntoView({block:'start'});},
     openEditor(){tripEditor=true;render();},
     closeEditor(){tripEditor=false;render();},
     saveTrip(e){e.preventDefault();const f=new FormData(e.target);if(f.get('start')&&f.get('end')&&f.get('end')<f.get('start')){alert('Il ritorno deve essere successivo alla partenza.');return;}state.trip=f.get('trip').trim();state.destination=f.get('destination').trim();state.mode=f.get('mode');state.start=f.get('start');state.end=f.get('end');state.participants=f.get('participants').split(',').map(p=>p.trim()).filter(Boolean).slice(0,30);tripEditor=false;render();},
@@ -104,6 +151,6 @@
   setDark=function(v){themeDark=Boolean(v);state.dark=themeDark;try{localStorage.setItem('easytraveler-theme',themeDark?'dark':'light');}catch(e){}render();};
   function connection(){const el=document.getElementById('local-connection');if(el){el.textContent=navigator.onLine?'Online · dati locali':'Offline · dati locali';el.previousElementSibling.classList.toggle('offline',!navigator.onLine);}}window.addEventListener('online',connection);window.addEventListener('offline',connection);
   saveNotes=function(){oldSaveNotes();persist();};
-  resetDemo=function(){if(confirm('Ripristinare solo il viaggio selezionato ai dati dimostrativi? Gli altri viaggi restano invariati.')){state=cleanTrip(seed);state.dark=themeDark;editIndex=-1;render();}};
+  resetDemo=function(){if(confirm('Ripristinare solo il viaggio selezionato ai dati dimostrativi? Gli altri viaggi restano invariati.')){state=cleanTrip({...seed,id:state.id});state.dark=themeDark;editIndex=-1;render();}};
   render();
 })();
