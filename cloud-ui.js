@@ -4,6 +4,9 @@
   let mode='login',status='',busy=false,prepared=null,known=null,bound=null;
   const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const c=()=>ETCloud.client;
+  const cloudTimeKey=u=>'easytraveler-cloud-last-backup:'+u;
+  function recordCloud(version){try{const u=c().identity()?.uid;if(u&&typeof version==='string'&&Number.isFinite(Date.parse(version)))localStorage.setItem(cloudTimeKey(u),version)}catch{}}
+  function lastCloud(u){try{const t=localStorage.getItem(cloudTimeKey(u));if(t&&Number.isFinite(Date.parse(t)))return new Date(t).toLocaleString('it-IT')}catch{}return ''}
   const online=()=>navigator.onLine;
   const err=e=>{
     const code=String(e.code||e.message||'');
@@ -23,21 +26,21 @@
   function button(label,fn,secondary=false,disabled=false){return '<button type="button" class="'+(secondary?'secondary':'')+'" onclick="ETAccount.'+fn+'()" '+(disabled?'disabled':'')+'>'+label+'</button>'}
   function html(ctx){
     bound=ctx;const user=c().identity(),disable=busy||!online();
-    const common='<div class="service-label">Area riservata · sincronizzazione manuale</div><h2 style="margin-top:5px">Account e backup cloud</h2><p class="service-note">Viaggi sempre disponibili offline. Nessun viaggio viene caricato senza la tua conferma. La sessione termina alla chiusura o ricarica dell’app.</p>';
+    const common='<div class="service-label">Backup online · account riservato</div><h2 style="margin-top:5px">Backup online privato</h2><p class="service-note">Viaggi sempre disponibili offline. Nessun viaggio viene caricato senza la tua conferma. La sessione termina alla chiusura o ricarica dell’app.</p>';
     let body='';
     if(!user){
-      body='<div class="notice"><b>Non connesso</b><br>Il backup su File funziona anche senza account.</div><div class="backup-account-actions">'+button('Accedi','login',mode!=='login',busy)+button('Crea account','signup',mode!=='signup',busy)+button('Password dimenticata','resetMode',mode!=='reset',busy)+'</div><form class="v5-form" onsubmit="ETAccount.submit(event)"><label>Email<input id="account-email" type="email" autocomplete="email" required maxlength="254"></label>'+(mode==='reset'?'':'<label>Password<input id="account-password" type="password" autocomplete="'+(mode==='signup'?'new-password':'current-password')+'" required '+(mode==='signup'?'minlength="8"':'')+'></label>')+'<button '+(disable?'disabled':'')+'>'+({login:'Accedi',signup:'Crea account',reset:'Invia richiesta di recupero'})[mode]+'</button></form><p class="service-note">Il recupero password non cancella viaggi, backup o impostazioni locali.</p>';
+      body='<div class="notice"><b>Non connesso</b><br>Accedi con il tuo account per salvare o ripristinare il backup online. Il backup su File funziona anche senza account.</div><div class="backup-account-actions">'+button('Accedi','login',mode!=='login',busy)+button('Crea account','signup',mode!=='signup',busy)+button('Password dimenticata','resetMode',mode!=='reset',busy)+'</div><form class="v5-form" onsubmit="ETAccount.submit(event)"><label>Email<input id="account-email" type="email" autocomplete="email" required maxlength="254"></label>'+(mode==='reset'?'':'<label>Password<input id="account-password" type="password" autocomplete="'+(mode==='signup'?'new-password':'current-password')+'" required '+(mode==='signup'?'minlength="8"':'')+'></label>')+'<button '+(disable?'disabled':'')+'>'+({login:'Accedi',signup:'Crea account',reset:'Invia richiesta di recupero'})[mode]+'</button></form><p class="service-note">Il recupero password non cancella viaggi, backup o impostazioni locali.</p>';
     }else{
-      body='<div class="notice"><b>'+esc(user.email)+'</b><br>'+(user.verified?'Email verificata · account connesso':'Email da verificare')+'</div>';
+      body='<div class="notice"><b>'+esc(user.email)+'</b><br>'+(user.verified?'Email verificata · account connesso':'Email da verificare · backup online non ancora disponibile')+'</div>';
       if(!user.verified){body+='<div class="backup-account-actions">'+button('Invia email di verifica','sendVerification',false,disable)+button('Ho verificato l’email','verify',true,disable)+'</div>'}
       else{
-        body+='<div class="backup-account-actions">'+button('Controlla backup cloud','download',true,disable)+button('Prepara backup cloud','prepare',false,disable)+'</div>';
-        if(prepared)body+='<div class="backup-conflict"><h3>Conferma caricamento</h3><p>Il backup contiene '+prepared.count+' viaggi e le impostazioni. '+(prepared.version?'Sostituirà esclusivamente la versione cloud che hai appena controllato.':'Crea il tuo primo backup privato.')+'</p><div class="backup-account-actions">'+button('Conferma e salva sul cloud','upload',false,disable)+button('Annulla','cancel',true,busy)+'</div></div>';
+        body+='<p class="service-note">'+(lastCloud(user.uid)?'Ultimo backup online verificato: '+esc(lastCloud(user.uid)):'Nessuna data di backup online verificata su questo dispositivo.')+'</p><div class="backup-account-actions">'+button('Salva online','prepare',false,disable)+button('Ripristina backup online','download',true,disable)+'</div>';
+        if(prepared)body+='<div class="backup-conflict"><h3>Conferma caricamento</h3><p>Il backup contiene '+prepared.count+' viaggi e le impostazioni. '+(prepared.version?'Sostituirà esclusivamente la versione cloud che hai appena controllato.':'Crea il tuo primo backup privato.')+'</p><div class="backup-account-actions">'+button('Conferma e salva online','upload',false,disable)+button('Annulla','cancel',true,busy)+'</div></div>';
         body+='<p class="service-note">Il cloud è legato al tuo account, non condiviso. Limite 850 KB; per archivi più grandi usa il file JSON. Il recupero cloud conserva gli altri viaggi locali e chiede conferma per ogni conflitto.</p>';
       }
       body+=button('Esci','logout',true,busy);
     }
-    return common+(!online()?'<div class="notice">Offline: accesso cloud non disponibile.</div>':'')+body+'<div role="status" id="cloud-result">'+esc(busy?'Operazione in corso…':status)+'</div>';
+    return common+(!online()?'<div class="notice">Offline: il backup online non è disponibile. Il backup su File resta disponibile.</div>':'')+body+'<div role="status" id="cloud-result">'+esc(busy?'Operazione in corso…':status)+'</div>';
   }
   async function run(fn){if(busy)return;if(!online()){status='Sei offline.';redraw();return}busy=true;redraw();try{await fn()}catch(e){prepared=null;status=err(e)}finally{busy=false;redraw()}}
   async function remote(){return c().read()}
@@ -46,13 +49,13 @@
     logout(){c().signOut();if(window.ETCollabLive)ETCollabLive.forgetDevice();known=null;prepared=null;bound.cancelCloud();status='Disconnesso. Tutti i viaggi locali restano sul dispositivo.';redraw()},
     sendVerification(){run(async()=>{await c().sendVerification();status='Email di verifica richiesta. Controlla la casella e lo spam.'})},
     verify(){run(async()=>{const u=await c().check();status=u.verified?'Email verificata. Il cloud è disponibile.':'Email non ancora verificata.'})},
-    download(){run(async()=>{prepared=null;const r=await remote();if(!r){known=null;status='Nessun backup trovato. Puoi crearne uno con Prepara backup cloud.';return}const incoming=ETBackup.decode(r.payload);known={version:r.version,uid:c().identity().uid};bound.reviewCloud(incoming,r.version);status='Backup remoto ricevuto. Rivedi e conferma l’importazione.'})},
+    download(){run(async()=>{prepared=null;const r=await remote();if(!r){known=null;status='Nessun backup trovato. Puoi crearne uno con Prepara backup cloud.';return}recordCloud(r.version);const incoming=ETBackup.decode(r.payload);known={version:r.version,uid:c().identity().uid};bound.reviewCloud(incoming,r.version);status='Backup remoto ricevuto. Rivedi e conferma l’importazione.'})},
     prepare(){run(async()=>{prepared=null;const r=await remote(),local=bound.book(),payload=ETBackup.encode(local);if(new TextEncoder().encode(payload).length>ETCloud.MAX)throw Error('REMOTE_TOO_LARGE');const uid=c().identity().uid;
-      if(r){const incoming=ETBackup.decode(r.payload);const same=JSON.stringify(incoming)===JSON.stringify(local);
+      if(r){recordCloud(r.version);const incoming=ETBackup.decode(r.payload);const same=JSON.stringify(incoming)===JSON.stringify(local);
         if(!same&&!(known&&known.uid===uid&&known.version===r.version&&known.reviewed)){known={uid,version:r.version,reviewed:false};bound.reviewCloud(incoming,r.version);status='Il backup cloud è diverso. Rivedi le differenze e applica le scelte prima di preparare il caricamento.';return}}
       prepared={uid,version:r?.version||null,payload,snapshot:JSON.stringify(local),count:local.trips.length};status='Controlla riepilogo e conferma separatamente.'})},
     reviewed(version){if(known&&known.version===version)known.reviewed=true},
-    upload(){const p=prepared;if(!p)return;run(async()=>{if(c().identity()?.uid!==p.uid||JSON.stringify(bound.book())!==p.snapshot){prepared=null;status='I dati locali sono cambiati. Prepara nuovamente il backup.';return}await c().write(p.payload,p.version);prepared=null;known=null;status='Backup cloud aggiornato.'})},
+    upload(){const p=prepared;if(!p)return;run(async()=>{if(c().identity()?.uid!==p.uid||JSON.stringify(bound.book())!==p.snapshot){prepared=null;status='I dati locali sono cambiati. Prepara nuovamente il backup.';return}const version=await c().write(p.payload,p.version);recordCloud(version);prepared=null;known=null;status='Backup cloud aggiornato.'})},
     cancel(){prepared=null;status='Caricamento annullato.';redraw()}
   };
 })(window);
