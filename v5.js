@@ -1,10 +1,10 @@
 /* V5: local multi-trip workspace. No requests containing personal trip data. */
 (function(){
   'use strict';
-  const key='easytraveler-v5-trips-route-v8',previousKey='easytraveler-v5-trips-route-v7',olderKey='easytraveler-v5-trips-route-v6',older4Key='easytraveler-v5-trips-route-v5',older5Key='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker',previousMarkerKey='easytraveler-v8-legacy-marker',olderMarkerKey='easytraveler-v7-legacy-marker',older4MarkerKey='easytraveler-v6-legacy-marker',older5MarkerKey='easytraveler-v5-legacy-marker';
+  const key='easytraveler-v5-trips-route-v9',previousKey='easytraveler-v5-trips-route-v8',olderKey='easytraveler-v5-trips-route-v7',older4Key='easytraveler-v5-trips-route-v6',older5Key='easytraveler-v5-trips-route-v5',older6Key='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker',previousMarkerKey='easytraveler-v9-legacy-marker',olderMarkerKey='easytraveler-v8-legacy-marker',older4MarkerKey='easytraveler-v7-legacy-marker',older5MarkerKey='easytraveler-v6-legacy-marker',older6MarkerKey='easytraveler-v5-legacy-marker';
   const routes=['oneway','roundtrip','multileg'],routeLabels={oneway:'Solo andata',roundtrip:'Andata e ritorno',multileg:'Multi-tratta'};
   function fingerprint(s){s=String(s??'');let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return s.length+':'+(h>>>0)}
-  let legacyChanged=false;function checkLegacy(){try{let changed=false;for(const [k,m] of [[legacyKey,legacyMarkerKey],[previousKey,previousMarkerKey],[olderKey,olderMarkerKey],[older4Key,older4MarkerKey],[older5Key,older5MarkerKey]]){const raw=localStorage.getItem(k),mark=localStorage.getItem(m);if(mark===null)localStorage.setItem(m,fingerprint(raw));else changed=changed||mark!==fingerprint(raw)}legacyChanged=changed}catch{}}checkLegacy();
+  let legacyChanged=false;function checkLegacy(){try{let changed=false;for(const [k,m] of [[legacyKey,legacyMarkerKey],[previousKey,previousMarkerKey],[olderKey,olderMarkerKey],[older4Key,older4MarkerKey],[older5Key,older5MarkerKey],[older6Key,older6MarkerKey]]){const raw=localStorage.getItem(k),mark=localStorage.getItem(m);if(mark===null)localStorage.setItem(m,fingerprint(raw));else changed=changed||mark!==fingerprint(raw)}legacyChanged=changed}catch{}}checkLegacy();
   const clone=o=>JSON.parse(JSON.stringify(o));
   const modes=['Da sola/o','Coppia','Amici','Famiglia'];
   const dateOK=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -22,18 +22,18 @@
     if(x.routeType==='oneway'&&x.end){if(!x.savedReturnDate)x.savedReturnDate=x.end;else if(x.savedReturnDate!==x.end)x.routeType='roundtrip';if(x.routeType==='oneway')x.end=''}
     x.participants=Array.isArray(x.participants)?x.participants.filter(p=>typeof p==='string').slice(0,30):[];
     x.activities=Array.isArray(x.activities)?x.activities:[];
-    x.expenses=(Array.isArray(x.expenses)?x.expenses:[]).map((e,i)=>ETBackup.expense(e,x.id,i));x.budgetAllocation=ETBackup.allocation(x.budgetAllocation);x.party=ETParty.configure(x);x.bookings=(x.bookings||[]).map(ETLegs.booking);
+    x.expenses=(Array.isArray(x.expenses)?x.expenses:[]).map((e,i)=>ETBackup.expense(e,x.id,i));x.budgetAllocation=ETBackup.allocation(x.budgetAllocation);x.party=ETParty.configure(x);x.transportComparisons=ETTransportRecords.validate(x.transportComparisons??[]);x.bookings=(x.bookings||[]).map(ETLegs.booking);
     x.tasks=Array.isArray(x.tasks)?x.tasks:[];
     x.notes=String(x.notes||'');
     return x;
   }
   let book,editIndex=-1,tripEditor=false,storageReadError=false;
   try {
-    const authoritative=localStorage.getItem(key),raw=authoritative??localStorage.getItem(previousKey)??localStorage.getItem(olderKey)??localStorage.getItem(older4Key)??localStorage.getItem(older5Key)??localStorage.getItem(legacyKey);
+    const authoritative=localStorage.getItem(key),raw=authoritative??localStorage.getItem(previousKey)??localStorage.getItem(olderKey)??localStorage.getItem(older4Key)??localStorage.getItem(older5Key)??localStorage.getItem(older6Key)??localStorage.getItem(legacyKey);
     if(raw){try{const data=JSON.parse(raw);if(data&&Array.isArray(data.trips)&&Number.isInteger(data.active)&&(data.trips.length?data.active>=0&&data.active<data.trips.length:data.schemaVersion>=5&&data.active===-1&&data.activeId===null)){
       const deletedTripIds=Array.isArray(data.deletedTripIds)?data.deletedTripIds.filter(ETBackup.isId):[];
       book={active:data.active,trips:data.trips.map(cleanTrip),device:data.device,deletedTripIds};
-      if(authoritative&&(!Array.isArray(data.deletedTripIds)||data.schemaVersion!==8||deletedTripIds.length!==data.deletedTripIds.length||new Set(deletedTripIds).size!==deletedTripIds.length||data.trips.some(t=>deletedTripIds.includes(t.id)))){book=null;storageReadError=true}
+      if(authoritative&&(!Array.isArray(data.deletedTripIds)||data.schemaVersion!==9||deletedTripIds.length!==data.deletedTripIds.length||new Set(deletedTripIds).size!==deletedTripIds.length||data.trips.some(t=>deletedTripIds.includes(t.id)))){book=null;storageReadError=true}
     }else if(authoritative)storageReadError=true}catch(e){if(authoritative)storageReadError=true}}
   }catch(e){storageReadError=true}
   if(!book)book={active:-1,activeId:null,trips:[],deletedTripIds:[]};
@@ -161,7 +161,7 @@
       }catch(e){backupStatus='Importazione non applicata: '+e.message+' Nessun viaggio eliminato.';render()}
     }
   };
-  function commitSmart(proposal){if(proposal.kind==='planner'){state=ETPlanner.apply(state,proposal.proposal,proposal.approvals);editIndex=-1;tripEditor=false;persist();return}const before=state.activities.length;const next=ETSmartCore.apply(state,proposal);if(next.legs&&next.activities.length>before)next.activities[next.activities.length-1]=ETLegs.activityFor(next,next.activities.at(-1),next.activeLegId);if(next.legs&&proposal.kind==='route')throw Error('Ottimizza le tappe manualmente per un viaggio multi-tratta.');state=next;editIndex=-1;tripEditor=false;persist();}
+  function commitSmart(proposal){if(proposal.kind==='transport-comparison'){if(proposal.tripId!==state.id)throw Error('Viaggio cambiato.');const previous=state;state={...state,transportComparisons:ETTransportRecords.validate(proposal.plans)};if(!persist()){state=previous;throw Error('Salvataggio locale non riuscito.')}return}if(proposal.kind==='planner'){state=ETPlanner.apply(state,proposal.proposal,proposal.approvals);editIndex=-1;tripEditor=false;persist();return}const before=state.activities.length;const next=ETSmartCore.apply(state,proposal);if(next.legs&&next.activities.length>before)next.activities[next.activities.length-1]=ETLegs.activityFor(next,next.activities.at(-1),next.activeLegId);if(next.legs&&proposal.kind==='route')throw Error('Ottimizza le tappe manualmente per un viaggio multi-tratta.');state=next;editIndex=-1;tripEditor=false;persist();}
   let pendingDelete=null,deleteFocus=null,tripNotice='';
   function closeDelete(){pendingDelete=null;document.getElementById('trip-delete-dialog')?.remove();deleteFocus?.focus?.();deleteFocus=null}
   function showDelete(){
@@ -219,6 +219,6 @@
   const baseSetField=setField;setField=function(k,v){if(state.legs&&['destination','start','end'].includes(k)){alert('Modifica le destinazioni nella sezione Itinerario.');render();return}baseSetField(k,v)};
   setDark=function(v){themeDark=Boolean(v);state.dark=themeDark;try{localStorage.setItem('easytraveler-theme',themeDark?'dark':'light');}catch(e){}render();};
   function connection(){const el=document.getElementById('local-connection');if(el){el.textContent=navigator.onLine?'Online · dati locali':'Offline · dati locali';el.previousElementSibling.classList.toggle('offline',!navigator.onLine);}}window.addEventListener('online',connection);window.addEventListener('offline',connection);
-  saveNotes=function(){oldSaveNotes();persist();};window.addEventListener('storage',e=>{if(e.key===legacyKey||e.key===previousKey){checkLegacy();if(legacyChanged)render()}});
+  saveNotes=function(){oldSaveNotes();persist();};window.addEventListener('storage',e=>{if([legacyKey,previousKey,olderKey,older4Key,older5Key,older6Key].includes(e.key)){checkLegacy();if(legacyChanged)render()}});
   render();
 })();
