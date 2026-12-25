@@ -131,7 +131,8 @@
     bar.innerHTML=`<div class="flex"><label class="trip-selector"><small>IL TUO VIAGGIO</small><select aria-label="Seleziona viaggio" onchange="ET5.switchTrip(this.value)">${book.trips.map((t,i)=>'<option value="'+i+'"'+(i===book.active?' selected':'')+'>'+esc(i===book.active?state.trip:t.trip)+'</option>').join('')}</select></label><button class="secondary" onclick="ET5.newTrip()">+ Nuovo</button></div><div class="flex trip-meta"><small>${esc(state.mode)}${state.start?' · '+niceDate(state.start):''}${state.end?' – '+niceDate(state.end):''}</small><button class="text-btn" onclick="ET5.openEditor()">Modifica</button></div>${tripEditor?tripForm():''}<small id="v5-status" role="status"></small>`;
     if(tab==='agenda')document.getElementById('content').innerHTML=newAgenda();
     if(tab==='home') document.getElementById('content').innerHTML=dashboard();
-    if(tab==='more') showBackup();
+    if(tab==='more'){showBackup();ETCollabLive.mount({active:more==='collab-live',render});}
+    if(tab==='home')ETCollabLive.banner();
     document.getElementById('heading').textContent=({home:'Il mio viaggio',agenda:'Agenda',map:'Mappe',discover:'Scopri',more:'Strumenti'})[tab];
     document.getElementById('theme').textContent=state.dark?'☀':'☾';
     document.querySelector('meta[name=theme-color]').content=state.dark?'#191a1c':'#f4efe6';
