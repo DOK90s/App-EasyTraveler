@@ -14,8 +14,8 @@ const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim
 const publicText=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max&&!/[<>\u0000-\u001f]/.test(x);
 function validDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s}
 const err=s=>{throw Error(s)};
-function stops(trip){if(Array.isArray(trip.legs))return trip.legs;if(!trip.destination)return [];return [{id:trip.id,city:trip.destination,start:trip.start||'',end:trip.end||'',departureDate:'',departureTime:'',arrivalDate:'',arrivalTime:''}]}
-function signature(trip){return JSON.stringify({id:trip.id,mode:trip.mode||'',stops:stops(trip).map(s=>[s.id,s.city,s.start,s.end,s.arrivalDate,s.arrivalTime,s.departureDate,s.departureTime]),activities:(trip.activities||[]).map(a=>[a.legId||'',a.title,a.location,a.date,a.time,a.fixed])})}
+function stops(trip){if(Array.isArray(trip.legs))return trip.legs;if(!trip.destination)return [];return [{id:trip.id,city:trip.destination,start:trip.start||'',end:trip.end||(trip.routeType==='oneway'?trip.start||'':''),departureDate:'',departureTime:'',arrivalDate:'',arrivalTime:''}]}
+function signature(trip){return JSON.stringify({id:trip.id,mode:trip.mode||'',routeType:trip.routeType||'',stops:stops(trip).map(s=>[s.id,s.city,s.start,s.end,s.arrivalDate,s.arrivalTime,s.departureDate,s.departureTime]),activities:(trip.activities||[]).map(a=>[a.legId||'',a.title,a.location,a.date,a.time,a.fixed])})}
 function matchesCity(city,label){if(!publicText(city,160)||!publicText(label,160))return false;return norm(city)===norm(label)||norm(city.split(',')[0])===norm(label.split(',')[0])}
 function days(s,limit){if(!validDate(s.start)||!validDate(s.end)||s.start>s.end)return [''];const a=[];for(let t=Date.parse(s.start+'T00:00:00Z'),end=Date.parse(s.end+'T00:00:00Z');t<=end&&a.length<limit;t+=DAY)a.push(new Date(t).toISOString().slice(0,10));return a}
 function activityStop(trip,a){return Array.isArray(trip.legs)?a.legId:trip.id}
@@ -29,7 +29,7 @@ function build({trip,selectedStopIds,caches,interests=[],pace=undefined,maxDaysP
  const transfers=new Set;for(let i=0;i<all.length;i++){const s=all[i],next=all[i+1];for(const d of [s.arrivalDate,s.departureDate,next?.departureDate])if(validDate(d))transfers.add(d);if(next?.start&&s.end===next.start)transfers.add(s.end)}
  const datesSeen=new Map; // ensures shared date capacity across stops
  for(const s of all.filter(s=>ids.has(s.id))){
-  const cached=caches[Array.isArray(trip.legs)?trip.id+':'+s.id:trip.id];
+  const cached=caches[Array.isArray(trip.legs)?trip.id+':'+s.id:trip.id]||(Array.isArray(trip.legs)&&s.id===trip.id?caches[trip.id]:null);
   if(!cached||!Array.isArray(cached.items)||!Number.isFinite(cached.fetchedAt)||cached.fetchedAt<0||cached.fetchedAt>now+5*60000){warnings.push({stopId:s.id,city:s.city,code:'NO_RESULTS',message:'Cerca prima luoghi pubblici per questa tappa.'});continue}
   if(!matchesCity(s.city,cached.label)){warnings.push({stopId:s.id,city:s.city,code:'CITY_MISMATCH',message:'I risultati salvati si riferiscono a un nome di città diverso; ripeti la ricerca per la tappa.'});continue}
   if(now-cached.fetchedAt>7*DAY)warnings.push({stopId:s.id,city:s.city,code:'STALE',message:'Risultati consultati più di sette giorni fa; utilizzabili come idee, da verificare.'});

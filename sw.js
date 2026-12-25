@@ -1,4 +1,4 @@
-const CACHE='easytraveler-v5-5-1';
+const CACHE='easytraveler-v5-5-2';
 const ASSETS=["./","./index.html","./app.js","./multileg-core.js","./multileg.js","./multileg.css","./v5.js","./backup.js","./vendor/firebase-auth.bundle.js","./vendor/LICENSE-Apache-2.0.txt","./vendor/firebase-auth.bundle.js.LEGAL.txt","./cloud.js","./cloud-ui.js","./collab-live.js","./smart-core.js","./weather.js","./places.js","./planner-core.js","./planner-ui.js","./smart-ui.js","./SECURE_COLLAB/firestore-rest-candidate.js","./SECURE_COLLAB/collab-protocol.js","./SECURE_COLLAB/ledger-replay.js","./SECURE_COLLAB/outbox.js","./design.css","./register.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-180.png"];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("easytraveler-v") && k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

@@ -1,7 +1,10 @@
 /* V5: local multi-trip workspace. No requests containing personal trip data. */
 (function(){
   'use strict';
-  const key='easytraveler-v5-trips';
+  const key='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker';
+  const routes=['oneway','roundtrip','multileg'],routeLabels={oneway:'Solo andata',roundtrip:'Andata e ritorno',multileg:'Multi-tratta'};
+  function fingerprint(s){s=String(s??'');let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return s.length+':'+(h>>>0)}
+  let legacyChanged=false;try{const raw=localStorage.getItem(legacyKey),mark=localStorage.getItem(legacyMarkerKey);if(mark===null)localStorage.setItem(legacyMarkerKey,fingerprint(raw));else legacyChanged=mark!==fingerprint(raw)}catch{}
   const clone=o=>JSON.parse(JSON.stringify(o));
   const modes=['Da sola/o','Coppia','Amici','Famiglia'];
   const dateOK=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -14,6 +17,9 @@
     x.mode=modes.includes(x.mode)?x.mode:'Da sola/o';
     x.start=dateOK(x.start)?x.start:'';
     x.end=dateOK(x.end)?x.end:'';
+    x.savedReturnDate=dateOK(x.savedReturnDate)?x.savedReturnDate:'';
+    x.routeType=Array.isArray(x.legs)?'multileg':routes.includes(x.routeType)?x.routeType:x.end?'roundtrip':'oneway';
+    if(x.routeType==='oneway'&&x.end){if(!x.savedReturnDate)x.savedReturnDate=x.end;else if(x.savedReturnDate!==x.end)x.routeType='roundtrip';if(x.routeType==='oneway')x.end=''}
     x.participants=Array.isArray(x.participants)?x.participants.filter(p=>typeof p==='string').slice(0,30):[];
     x.activities=Array.isArray(x.activities)?x.activities:[];
     x.expenses=Array.isArray(x.expenses)?x.expenses:[];
@@ -22,7 +28,7 @@
     return x;
   }
   let book, editIndex=-1, tripEditor=false;
-  try { const data=JSON.parse(localStorage.getItem(key)||'null');
+  try { const data=JSON.parse(localStorage.getItem(key)||localStorage.getItem(legacyKey)||'null');
     if(data && Array.isArray(data.trips) && data.trips.length && Number.isInteger(data.active) && data.active>=0 && data.active<data.trips.length)
       book={active:data.active,trips:data.trips.map(cleanTrip),device:data.device};
   }catch(e){}
@@ -40,9 +46,30 @@
   const oldRender=render; const oldSaveNotes=saveNotes;
   const niceDate=s=>{if(!dateOK(s))return 'Senza data'; return s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4)};
   function selectedMode(){return modes.map(m=>'<option value="'+esc(m)+'"'+(m===state.mode?' selected':'')+'>'+esc(m==='Amici'?'Amici / gruppo':m)+'</option>').join('')}
+  function routeOptions(selected,locked){return routes.map(r=>'<option value="'+r+'" '+(r===selected?'selected':'')+' '+(locked&&r!=='multileg'?'disabled':'')+'>'+routeLabels[r]+'</option>').join('')}
   function tripForm(){
-    return `<form class="v5-form" onsubmit="ET5.saveTrip(event)"><label>Nome del viaggio<input name="trip" maxlength="120" required value="${esc(state.trip)}"></label><label>Destinazione<input name="destination" maxlength="160" ${state.legs?"readonly":""} value="${esc(state.destination)}"></label><label>Tipo di viaggio<select name="mode">${selectedMode()}</select></label><div class="grid"><label>Partenza<input type="date" name="start" ${state.legs?"readonly":""} value="${esc(state.start)}"></label><label>Ritorno<input type="date" name="end" ${state.legs?"readonly":""} value="${esc(state.end)}"></label></div><label>Partecipanti (separati da virgola)<input name="participants" value="${esc(state.participants.join(', '))}"></label><div class="row"><button>Salva viaggio</button><button type="button" class="secondary" onclick="ET5.closeEditor()">Chiudi</button></div></form>`;
+    const active=Array.isArray(state.legs),draft=state.routeType==='multileg'&&!active;
+    const destination=active?'<div class="notice"><b>Multi-tratta attiva</b><br>Destinazioni, date e trasporti si gestiscono nelle singole tappe, senza alterare prenotazioni.</div>':'<label>Destinazione (facoltativa per iniziare)<input name="destination" maxlength="160" value="'+esc(state.destination)+'"></label><div class="grid"><label>Partenza<input type="date" name="start" value="'+esc(state.start)+'"></label><label id="return-field" '+(state.routeType==='roundtrip'?'':'hidden')+'>Ritorno<input type="date" name="end" value="'+esc(state.routeType==='roundtrip'?state.end:state.end||state.savedReturnDate||'')+'"></label></div>'+(state.savedReturnDate?'<p class="service-note">Una precedente data di ritorno è conservata e recuperabile passando ad Andata e ritorno.</p>':'');
+    return '<form class="v5-form" onsubmit="ET5.saveTrip(event)"><label>Nome del viaggio<input name="trip" maxlength="120" required value="'+esc(state.trip)+'"></label><label>Tipo di viaggio (compagnia)<select name="mode">'+selectedMode()+'</select></label><label>Tipo di percorso<select name="routeType" onchange="ET5.editorRouteChanged(this)">'+routeOptions(state.routeType,active)+'</select></label>'+destination+'<label>Partecipanti (separati da virgola)<input name="participants" value="'+esc(state.participants.join(', '))+'"></label><div class="row"><button>Salva viaggio</button><button type="button" class="secondary" onclick="ET5.closeEditor()">Chiudi</button></div><div class="notice"><b>'+(active?'Organizza le destinazioni':draft?'Multi-tratta in preparazione':'Più mete in un solo viaggio')+'</b><br>'+(active?'Modifica ogni tappa separatamente.':'Puoi attivare il percorso anche senza aver scelto la prima città.')+'<br><button type="button" class="secondary" onclick="ET5.activateMultiFromEditor()">'+(active?'Gestisci tappe':draft?'Continua multi-tratta':'Attiva multi-tratta')+'</button></div></form>';
   }
+  function mapView(){
+    const active=state.legs?ETLegs.active(state):null,city=active?.city||state.destination,ready=!!city&&navigator.onLine,rows=state.activities.filter(x=>!active||x.legId===active.id);
+    return panel('<h2>Destinazione e navigazione</h2>'+(active?'<label class="v5-form">Tappa da consultare<select aria-label="Destinazione mappa" onchange="ETMulti.select(this.value)">'+state.legs.map(s=>'<option value="'+s.id+'" '+(active.id===s.id?'selected':'')+'>'+esc(s.city)+'</option>').join('')+'</select></label>':'<p>'+esc(city||'Nessuna destinazione impostata')+'</p>')+'<p class="muted">'+(city?'Apri '+esc(city)+' nel navigatore scelto.':'Aggiungi una destinazione prima di aprire la mappa.')+'</p><div class="row"><button onclick="openMap(\'google\')" '+(ready?'':'disabled')+'>Google Maps ↗</button><button class="secondary" onclick="openMap(\'apple\')" '+(ready?'':'disabled')+'>Apple Maps ↗</button></div><p class="muted">Solo dopo il tocco viene aperto il servizio esterno con il nome della città. Le attività salvate restano consultabili offline; la navigazione richiede connessione.</p><h2>Attività della destinazione</h2>'+(rows.length?rows.map(x=>'<div class="item"><b>'+esc(x.title)+'</b><br><small>'+esc(x.date?niceDate(x.date):'Data da assegnare')+' · '+esc(x.time)+'</small></div>').join(''):'<p class="muted">Nessuna attività associata.</p>'));
+  }
+  function setRouteFields(x,type,options={}){
+    if(!routes.includes(type))throw Error('Percorso non valido.');
+    if(x.legs&&type!=='multileg')throw Error('Le tappe salvate restano in multi-tratta per non perdere riferimenti.');
+    const currentEnd=x.end||'',previous=x.savedReturnDate||'',oldType=x.routeType;
+    if(type==='oneway'){x.savedReturnDate=(options.inputEnd&&dateOK(options.inputEnd)?options.inputEnd:'')||currentEnd||previous;x.end=''}
+    else if(type==='roundtrip'&&!x.legs){const requested=options.hasEnd?options.end:(currentEnd||previous);if(requested&&x.start&&requested<x.start){if(options.hasEnd)throw Error('Il ritorno deve essere successivo alla partenza.');x.savedReturnDate=requested;x.end=''}else{x.end=requested||'';if(x.end)x.savedReturnDate=x.end}}
+    else if(type==='multileg'&&!x.legs){if(oldType==='oneway')x.end='';else if(oldType==='roundtrip'&&options.hasEnd)x.end=options.end||currentEnd}
+    x.routeType=type;return x;
+  }
+  function saveTripFields(form,forceType){if(!form.reportValidity())return false;const f=new FormData(form),next=clone(state),type=forceType||String(f.get('routeType')||state.routeType);next.trip=String(f.get('trip')||'Nuovo viaggio').trim();if(!next.legs){next.destination=String(f.get('destination')||'').trim();next.start=String(f.get('start')||'');}next.mode=f.get('mode');next.participants=String(f.get('participants')||'').split(',').map(p=>p.trim()).filter(Boolean).slice(0,30);
+    try{setRouteFields(next,type,{hasEnd:!next.legs&&(type==='roundtrip'||type==='multileg'&&state.routeType==='roundtrip'),end:String(f.get('end')||''),inputEnd:String(f.get('end')||'')});if(type==='multileg'&&next.start&&next.end&&next.end<next.start)throw Error('La fine della prima tappa precede la partenza.')}catch(e){alert(e.message);return false}
+    state=next;tripEditor=false;return true
+  }
+  function changeRoute(type){try{const next=setRouteFields(clone(state),type);state=next;render();if(type==='multileg'&&!state.legs){goto('home');ETMulti.activate()}}catch(e){alert(e.message);render()}}
   function newAgenda(){
     const activity=editIndex>=0?state.activities[editIndex]:null;
     const items=state.activities.map((x,i)=>({x,i})).sort((a,b)=>((a.x.date||'9999')+' '+a.x.time).localeCompare((b.x.date||'9999')+' '+b.x.time));
@@ -79,7 +106,6 @@
     <div class="grid metric-grid">${panel(`<div class="metric-label">Budget residuo</div><div class="stat">${money(remaining)}</div><div class="meter ${remaining<0?'over':''}" role="progressbar" aria-label="Budget impiegato" aria-valuenow="${Math.round(spentPct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${spentPct}%"></span></div><small>${money(spent)} spesi${budget?'':' · imposta budget'}</small><div><button class="text-btn" onclick="goto('more');moreTab('budget')">Budget &#8250;</button></div>`)}${panel(`<div class="metric-label">Preparativi</div><div class="stat">${complete}/${total}</div><div class="meter" role="progressbar" aria-label="Checklist completata" aria-valuenow="${preparePct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${preparePct}%"></span></div><small>${total?preparePct+'% completato':'Nessun compito'}</small><div><button class="text-btn" onclick="goto('more');moreTab('tasks')">Checklist &#8250;</button></div>`)}</div>
     ${panel(section('Prossime tappe','Agenda',"goto('agenda')")+ (upcoming.length?upcoming.map(x=>`<div class="timeline-item"><div class="timeline-time">${esc(x.time||'--:--')}</div><div class="timeline-title">${esc(x.title)}<small>${esc(x.date?niceDate(x.date):'Data da assegnare')}${x.location?' · '+esc(x.location):''}${state.legs?' · '+esc(ETLegs.list(state).find(s=>s.id===x.legId)?.city||'Tappa non assegnata'):''}</small></div><span class="tag ${x.fixed?'fixed':''}">${x.fixed?'Vincolante':'Libera'}</span></div>`).join(''):'<p class="muted">Nessuna tappa futura. Organizza il prossimo giorno.</p>'))}
     ${panel('<div class="service-label">Dal tuo programma · funzionano offline</div><h2 style="margin-top:5px">Da tenere a mente</h2>'+tips.map(t=>'<div class="local-tip"><span class="tip-mark" aria-hidden="true">i</span>'+esc(t)+'</div>').join(''))}
-    ${panel('<div class="service-label">Servizi facoltativi</div><h2 style="margin-top:5px">Compagno di viaggio</h2><p class="service-note">Il nuovo assistente locale propone idee e promemoria; il meteo online è facoltativo. Con un account verificato puoi creare gruppi separati per checklist, spese e approvazioni. I tuoi viaggi personali restano privati.</p>')}
     <div class="status-strip"><span class="status-dot ${navigator.onLine?'':'offline'}"></span><span id="local-connection">${navigator.onLine?'Online · dati locali':'Offline · dati locali'}</span></div>`;
   }
   let pendingBackup=null, backupStatus='', backupBusy=false, backupReadToken=0;
@@ -129,8 +155,9 @@
   function commitSmart(proposal){if(proposal.kind==='planner'){state=ETPlanner.apply(state,proposal.proposal,proposal.approvals);editIndex=-1;tripEditor=false;persist();return}const before=state.activities.length;const next=ETSmartCore.apply(state,proposal);if(next.legs&&next.activities.length>before)next.activities[next.activities.length-1]=ETLegs.activityFor(next,next.activities.at(-1),next.activeLegId);if(next.legs&&proposal.kind==='route')throw Error('Ottimizza le tappe manualmente per un viaggio multi-tratta.');state=next;editIndex=-1;tripEditor=false;persist();}
   render=function(){
     oldRender();
-    bar.innerHTML=`<div class="flex"><label class="trip-selector"><small>IL TUO VIAGGIO</small><select aria-label="Seleziona viaggio" onchange="ET5.switchTrip(this.value)">${book.trips.map((t,i)=>'<option value="'+i+'"'+(i===book.active?' selected':'')+'>'+esc(i===book.active?state.trip:t.trip)+'</option>').join('')}</select></label><button class="secondary" onclick="ET5.newTrip()">+ Nuovo</button></div><div class="flex trip-meta"><label class="trip-mode-quick"><small>Tipo di viaggio</small><select aria-label="Tipo di viaggio" onchange="ET5.changeMode(this.value)">${selectedMode()}</select></label><small>${state.start?niceDate(state.start):''}${state.end?' - '+niceDate(state.end):''}</small><button class="text-btn" onclick="ET5.openEditor()">Modifica</button></div>${tripEditor?tripForm():''}<small id="v5-status" role="status"></small>`;
+    bar.innerHTML='<div class="flex"><label class="trip-selector"><small>IL TUO VIAGGIO</small><select aria-label="Seleziona viaggio" onchange="ET5.switchTrip(this.value)">'+book.trips.map((t,i)=>'<option value="'+i+'" '+(i===book.active?' selected':'')+'>'+esc(i===book.active?state.trip:t.trip)+'</option>').join('')+'</select></label><button class="secondary" onclick="ET5.newTrip()">+ Nuovo</button></div>'+(!tripEditor?'<div class="trip-options"><label class="trip-mode-quick"><small>Compagnia</small><select aria-label="Tipo di viaggio" onchange="ET5.changeMode(this.value)">'+selectedMode()+'</select></label><label class="trip-mode-quick"><small>Percorso</small><select aria-label="Tipo di percorso" onchange="ET5.changeRoute(this.value)">'+routeOptions(state.routeType,!!state.legs)+'</select></label></div><div class="flex trip-meta"><small>'+(state.start?niceDate(state.start):'')+(state.end?' – '+niceDate(state.end):'')+'</small><button class="text-btn" onclick="ET5.openEditor()">Modifica viaggio</button></div>':tripForm())+'<small id="v5-status" role="status"></small>'+(legacyChanged?'<div class="notice">È stata rilevata una modifica in una vecchia scheda. I dati della nuova versione non sono stati sovrascritti. Chiudi la vecchia scheda. Per recuperare eventuali modifiche esporta il backup dalla versione precedente e importalo qui.</div>':'');
     if(tab==='agenda')document.getElementById('content').innerHTML=newAgenda();
+    if(tab==='map')document.getElementById('content').innerHTML=mapView();
     if(tab==='home') document.getElementById('content').innerHTML=dashboard();
     if(tab==='more'){showBackup();ETCollabLive.mount({active:more==='collab-live',render});ETSmartUI.mount({active:more==='smart',render,trip:()=>clone(state),commit:commitSmart});}
     if(tab==='home'){ETCollabLive.banner();ETSmartUI.home({render,trip:()=>clone(state),commit:commitSmart});}
@@ -138,7 +165,7 @@
     document.getElementById('heading').textContent=({home:'Il mio viaggio',agenda:'Agenda',map:'Mappe',discover:'Scopri',more:'Strumenti'})[tab];
     document.getElementById('theme').textContent=state.dark?'☀':'☾';
     document.querySelector('meta[name=theme-color]').content=state.dark?'#191a1c':'#f4efe6';
-    ETMulti.mount({trip:()=>clone(state),render,commit:x=>{state=x;persist()}});
+    ETMulti.mount({trip:()=>clone(state),render,editing:tripEditor,setRoute:changeRoute,commit:x=>{state=x;persist()}});
     persist();
   };
   window.ET5={
@@ -147,16 +174,18 @@
     changeMode(mode){if(!modes.includes(mode))return;state.mode=mode;render();},
     openEditor(){tripEditor=true;render();},
     closeEditor(){tripEditor=false;render();},
-    saveTrip(e){e.preventDefault();const f=new FormData(e.target);if(f.get('start')&&f.get('end')&&f.get('end')<f.get('start')){alert('Il ritorno deve essere successivo alla partenza.');return;}state.trip=f.get('trip').trim();if(!state.legs){state.destination=f.get('destination').trim();state.start=f.get('start');state.end=f.get('end')}state.mode=f.get('mode');state.participants=f.get('participants').split(',').map(p=>p.trim()).filter(Boolean).slice(0,30);tripEditor=false;render();},
+    changeRoute(type){changeRoute(type)},editorRouteChanged(select){const label=document.getElementById('return-field');if(label)label.hidden=select.value!=='roundtrip'},
+    saveTrip(e){e.preventDefault();if(!saveTripFields(e.target))return;if(state.routeType==='multileg'&&!state.legs){goto('home');ETMulti.activate()}else render()},
+    activateMultiFromEditor(){const form=document.querySelector('#trip-bar form');if(!form||!saveTripFields(form,'multileg'))return;goto('home');ETMulti.activate()},
     editActivity(i){editIndex=i;render();document.querySelector('#content form').scrollIntoView({block:'center'});},
     cancelEdit(){editIndex=-1;render();},
     deleteActivity(i){if(confirm('Eliminare questa attività?')){state.activities.splice(i,1);editIndex=-1;render();}},
     saveActivity(e){e.preventDefault();const f=new FormData(e.target);let x={title:f.get('title').trim(),date:f.get('date'),time:f.get('time'),location:f.get('location').trim(),fixed:f.has('fixed')};if(state.legs){try{x=ETLegs.activityFor(state,x,String(f.get('legId')||''))}catch(e){alert(e.message);return}}if(editIndex>=0)state.activities[editIndex]=x;else state.activities.push(x);editIndex=-1;render();}
   };
-  const baseOpenMap=openMap;openMap=function(provider){if(!state.legs)return baseOpenMap(provider);const city=ETLegs.active(state)?.city;if(!city||!navigator.onLine)return;const q=encodeURIComponent(city);window.open(provider==='google'?'https://www.google.com/maps/search/?api=1&query='+q:'https://maps.apple.com/?q='+q,'_blank','noopener,noreferrer')};
+  openMap=function(provider){const city=state.legs?ETLegs.active(state)?.city:state.destination;if(!city||!navigator.onLine)return;const q=encodeURIComponent(city);window.open(provider==='google'?'https://www.google.com/maps/search/?api=1&query='+q:'https://maps.apple.com/?q='+q,'_blank','noopener,noreferrer')};
   const baseSetField=setField;setField=function(k,v){if(state.legs&&['destination','start','end'].includes(k)){alert('Modifica le destinazioni nella sezione Itinerario.');render();return}baseSetField(k,v)};
   setDark=function(v){themeDark=Boolean(v);state.dark=themeDark;try{localStorage.setItem('easytraveler-theme',themeDark?'dark':'light');}catch(e){}render();};
   function connection(){const el=document.getElementById('local-connection');if(el){el.textContent=navigator.onLine?'Online · dati locali':'Offline · dati locali';el.previousElementSibling.classList.toggle('offline',!navigator.onLine);}}window.addEventListener('online',connection);window.addEventListener('offline',connection);
-  saveNotes=function(){oldSaveNotes();persist();};
+  saveNotes=function(){oldSaveNotes();persist();};window.addEventListener('storage',e=>{if(e.key===legacyKey){try{legacyChanged=localStorage.getItem(legacyMarkerKey)!==fingerprint(localStorage.getItem(legacyKey));if(legacyChanged)render()}catch{}}});
   render();
 })();
