@@ -1,10 +1,10 @@
 /* V5: local multi-trip workspace. No requests containing personal trip data. */
 (function(){
   'use strict';
-  const key='easytraveler-v5-trips-route-v6',previousKey='easytraveler-v5-trips-route-v5',olderKey='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker',previousMarkerKey='easytraveler-v6-legacy-marker',olderMarkerKey='easytraveler-v5-legacy-marker';
+  const key='easytraveler-v5-trips-route-v7',previousKey='easytraveler-v5-trips-route-v6',olderKey='easytraveler-v5-trips-route-v5',older4Key='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker',previousMarkerKey='easytraveler-v7-legacy-marker',olderMarkerKey='easytraveler-v6-legacy-marker',older4MarkerKey='easytraveler-v5-legacy-marker';
   const routes=['oneway','roundtrip','multileg'],routeLabels={oneway:'Solo andata',roundtrip:'Andata e ritorno',multileg:'Multi-tratta'};
   function fingerprint(s){s=String(s??'');let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return s.length+':'+(h>>>0)}
-  let legacyChanged=false;function checkLegacy(){try{let changed=false;for(const [k,m] of [[legacyKey,legacyMarkerKey],[previousKey,previousMarkerKey],[olderKey,olderMarkerKey]]){const raw=localStorage.getItem(k),mark=localStorage.getItem(m);if(mark===null)localStorage.setItem(m,fingerprint(raw));else changed=changed||mark!==fingerprint(raw)}legacyChanged=changed}catch{}}checkLegacy();
+  let legacyChanged=false;function checkLegacy(){try{let changed=false;for(const [k,m] of [[legacyKey,legacyMarkerKey],[previousKey,previousMarkerKey],[olderKey,olderMarkerKey],[older4Key,older4MarkerKey]]){const raw=localStorage.getItem(k),mark=localStorage.getItem(m);if(mark===null)localStorage.setItem(m,fingerprint(raw));else changed=changed||mark!==fingerprint(raw)}legacyChanged=changed}catch{}}checkLegacy();
   const clone=o=>JSON.parse(JSON.stringify(o));
   const modes=['Da sola/o','Coppia','Amici','Famiglia'];
   const dateOK=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -22,18 +22,18 @@
     if(x.routeType==='oneway'&&x.end){if(!x.savedReturnDate)x.savedReturnDate=x.end;else if(x.savedReturnDate!==x.end)x.routeType='roundtrip';if(x.routeType==='oneway')x.end=''}
     x.participants=Array.isArray(x.participants)?x.participants.filter(p=>typeof p==='string').slice(0,30):[];
     x.activities=Array.isArray(x.activities)?x.activities:[];
-    x.expenses=(Array.isArray(x.expenses)?x.expenses:[]).map((e,i)=>ETBackup.expense(e,x.id,i));x.budgetAllocation=ETBackup.allocation(x.budgetAllocation);
+    x.expenses=(Array.isArray(x.expenses)?x.expenses:[]).map((e,i)=>ETBackup.expense(e,x.id,i));x.budgetAllocation=ETBackup.allocation(x.budgetAllocation);x.party=ETParty.configure(x);
     x.tasks=Array.isArray(x.tasks)?x.tasks:[];
     x.notes=String(x.notes||'');
     return x;
   }
   let book,editIndex=-1,tripEditor=false,storageReadError=false;
   try {
-    const authoritative=localStorage.getItem(key),raw=authoritative??localStorage.getItem(previousKey)??localStorage.getItem(olderKey)??localStorage.getItem(legacyKey);
+    const authoritative=localStorage.getItem(key),raw=authoritative??localStorage.getItem(previousKey)??localStorage.getItem(olderKey)??localStorage.getItem(older4Key)??localStorage.getItem(legacyKey);
     if(raw){try{const data=JSON.parse(raw);if(data&&Array.isArray(data.trips)&&Number.isInteger(data.active)&&(data.trips.length?data.active>=0&&data.active<data.trips.length:data.schemaVersion>=5&&data.active===-1&&data.activeId===null)){
       const deletedTripIds=Array.isArray(data.deletedTripIds)?data.deletedTripIds.filter(ETBackup.isId):[];
       book={active:data.active,trips:data.trips.map(cleanTrip),device:data.device,deletedTripIds};
-      if(authoritative&&(!Array.isArray(data.deletedTripIds)||data.schemaVersion!==6||deletedTripIds.length!==data.deletedTripIds.length||new Set(deletedTripIds).size!==deletedTripIds.length||data.trips.some(t=>deletedTripIds.includes(t.id)))){book=null;storageReadError=true}
+      if(authoritative&&(!Array.isArray(data.deletedTripIds)||data.schemaVersion!==7||deletedTripIds.length!==data.deletedTripIds.length||new Set(deletedTripIds).size!==deletedTripIds.length||data.trips.some(t=>deletedTripIds.includes(t.id)))){book=null;storageReadError=true}
     }else if(authoritative)storageReadError=true}catch(e){if(authoritative)storageReadError=true}}
   }catch(e){storageReadError=true}
   if(!book)book={active:-1,activeId:null,trips:[],deletedTripIds:[]};
@@ -57,7 +57,7 @@
   function tripForm(){
     const active=Array.isArray(state.legs),draft=state.routeType==='multileg'&&!active;
     const destination=active?'<div class="notice"><b>Multi-tratta attiva</b><br>Destinazioni, date e trasporti si gestiscono nelle singole tappe, senza alterare prenotazioni.</div>':'<label>Destinazione (facoltativa per iniziare)<input name="destination" maxlength="160" value="'+esc(state.destination)+'"></label><div class="grid"><label>Partenza<input type="date" name="start" value="'+esc(state.start)+'"></label><label id="return-field" '+(state.routeType==='roundtrip'?'':'hidden')+'>Ritorno<input type="date" name="end" value="'+esc(state.routeType==='roundtrip'?state.end:state.end||state.savedReturnDate||'')+'"></label></div>'+(state.savedReturnDate?'<p class="service-note">Una precedente data di ritorno è conservata e recuperabile passando ad Andata e ritorno.</p>':'');
-    return '<form class="v5-form" onsubmit="ET5.saveTrip(event)"><label>Nome del viaggio<input name="trip" maxlength="120" required value="'+esc(state.trip)+'"></label><label>Tipo di viaggio (compagnia)<select name="mode">'+selectedMode()+'</select></label><label>Tipo di percorso<select name="routeType" onchange="ET5.editorRouteChanged(this)">'+routeOptions(state.routeType,active)+'</select></label>'+destination+'<label>Partecipanti (separati da virgola)<input name="participants" value="'+esc(state.participants.join(', '))+'"></label><div class="row"><button>Salva viaggio</button><button type="button" class="secondary" onclick="ET5.closeEditor()">Chiudi</button></div><div class="notice"><b>'+(active?'Organizza le destinazioni':draft?'Multi-tratta in preparazione':'Più mete in un solo viaggio')+'</b><br>'+(active?'Modifica ogni tappa separatamente.':'Puoi attivare il percorso anche senza aver scelto la prima città.')+'<br><button type="button" class="secondary" onclick="ET5.activateMultiFromEditor()">'+(active?'Gestisci tappe':draft?'Continua multi-tratta':'Attiva multi-tratta')+'</button></div></form>';
+    return '<form class="v5-form" onsubmit="ET5.saveTrip(event)"><label>Nome del viaggio<input name="trip" maxlength="120" required value="'+esc(state.trip)+'"></label><label>Tipo di viaggio (compagnia)<select name="mode">'+selectedMode()+'</select></label><label>Tipo di percorso<select name="routeType" onchange="ET5.editorRouteChanged(this)">'+routeOptions(state.routeType,active)+'</select></label>'+destination+'<small>Gestisci numero e nomi dei partecipanti nella sezione Compagnia.</small><div class="row"><button>Salva viaggio</button><button type="button" class="secondary" onclick="ET5.closeEditor()">Chiudi</button></div><div class="notice"><b>'+(active?'Organizza le destinazioni':draft?'Multi-tratta in preparazione':'Più mete in un solo viaggio')+'</b><br>'+(active?'Modifica ogni tappa separatamente.':'Puoi attivare il percorso anche senza aver scelto la prima città.')+'<br><button type="button" class="secondary" onclick="ET5.activateMultiFromEditor()">'+(active?'Gestisci tappe':draft?'Continua multi-tratta':'Attiva multi-tratta')+'</button></div></form>';
   }
   function mapView(){
     const active=state.legs?ETLegs.active(state):null,city=active?.city||state.destination,ready=!!city&&navigator.onLine,rows=state.activities.filter(x=>!active||x.legId===active.id);
@@ -72,7 +72,7 @@
     else if(type==='multileg'&&!x.legs){if(oldType==='oneway')x.end='';else if(oldType==='roundtrip'&&options.hasEnd)x.end=options.end||currentEnd}
     x.routeType=type;return x;
   }
-  function saveTripFields(form,forceType){if(!form.reportValidity())return false;const f=new FormData(form),next=clone(state),type=forceType||String(f.get('routeType')||state.routeType);next.trip=String(f.get('trip')||'Nuovo viaggio').trim();if(!next.legs){next.destination=String(f.get('destination')||'').trim();next.start=String(f.get('start')||'');}next.mode=f.get('mode');next.participants=String(f.get('participants')||'').split(',').map(p=>p.trim()).filter(Boolean).slice(0,30);
+  function saveTripFields(form,forceType){if(!form.reportValidity())return false;const f=new FormData(form),next=clone(state),type=forceType||String(f.get('routeType')||state.routeType);next.trip=String(f.get('trip')||'Nuovo viaggio').trim();if(!next.legs){next.destination=String(f.get('destination')||'').trim();next.start=String(f.get('start')||'');}next.mode=f.get('mode');next.party=ETParty.configure(next);
     try{setRouteFields(next,type,{hasEnd:!next.legs&&(type==='roundtrip'||type==='multileg'&&state.routeType==='roundtrip'),end:String(f.get('end')||''),inputEnd:String(f.get('end')||'')});if(type==='multileg'&&next.start&&next.end&&next.end<next.start)throw Error('La fine della prima tappa precede la partenza.')}catch(e){alert(e.message);return false}
     state=next;tripEditor=false;return true
   }
@@ -90,7 +90,7 @@
   const localDay=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   const localTime=(d=new Date())=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   function dashboard(){
-    const today=localDay(),now=localTime(),derived=ETBudget.derive(state),spent=derived.total.knownTotal/100,budget=Number(state.budget)||0,remaining=budget-spent;
+    const today=localDay(),now=localTime(),derived=ETBudget.derive(ETPartyUI.budgetTrip(state)),spent=derived.total.knownTotal/100,budget=Number(state.budget)||0,remaining=budget-spent;
     const complete=state.tasks.filter(x=>x.done).length,total=state.tasks.length,preparePct=total?Math.round(100*complete/total):0;
     const spentPct=budget?Math.min(100,Math.max(0,100*spent/budget)):0;
     const dated=state.activities.filter(x=>dateOK(x.date)).sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
@@ -109,7 +109,7 @@
     if(!state.activities.length)tips.push('Aggiungi la prima attività all’agenda.');
     if(!tips.length)tips.push('Il viaggio è organizzato. Controlla l’agenda per i prossimi appuntamenti.');
     const section=(title,button,action)=>`<div class="section-head"><h2>${title}</h2><button class="text-btn" onclick="${action}">${button} &#8250;</button></div>`;
-    return `<section class="hero journey-ticket">${ticketArt}<div class="hero-copy"><small class="eyebrow">${esc(tripStatus)} • IL TUO VIAGGIO</small><h2>${esc(state.trip)}</h2><div class="destination">${esc(state.legs?ETLegs.summary(state.legs).route:state.destination||'Destinazione da definire')}</div><div class="ticket-meta"><span>${esc(dateRange)}</span><span>${esc(state.mode)}${state.participants.length?' · '+state.participants.length+' partecipanti':''}</span></div></div></section>
+    return `<section class="hero journey-ticket">${ticketArt}<div class="hero-copy"><small class="eyebrow">${esc(tripStatus)} • IL TUO VIAGGIO</small><h2>${esc(state.trip)}</h2><div class="destination">${esc(state.legs?ETLegs.summary(state.legs).route:state.destination||'Destinazione da definire')}</div><div class="ticket-meta"><span>${esc(dateRange)}</span><span>${esc(state.mode)}${' · '+ETParty.active(state).length+' persone'}</span></div></div></section>
     <div class="grid metric-grid">${panel(`<div class="metric-label">Budget residuo noto</div><div class="stat">${money(remaining)}</div><div class="meter ${remaining<0?'over':''}" role="progressbar" aria-label="Budget impiegato" aria-valuenow="${Math.round(spentPct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${spentPct}%"></span></div><small>${money(spent)} pagati/impegnati${budget?'':' · imposta budget'}${derived.knownRemainingOnly?' · parziale':''}</small><div><button class="text-btn" onclick="goto('more');moreTab('budget')">Budget &#8250;</button></div>`)}${panel(`<div class="metric-label">Preparativi</div><div class="stat">${complete}/${total}</div><div class="meter" role="progressbar" aria-label="Checklist completata" aria-valuenow="${preparePct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${preparePct}%"></span></div><small>${total?preparePct+'% completato':'Nessun compito'}</small><div><button class="text-btn" onclick="goto('more');moreTab('tasks')">Checklist &#8250;</button></div>`)}</div>
     ${panel(section('Prossime tappe','Agenda',"goto('agenda')")+ (upcoming.length?upcoming.map(x=>`<div class="timeline-item"><div class="timeline-time">${esc(x.time||'--:--')}</div><div class="timeline-title">${esc(x.title)}<small>${esc(x.date?niceDate(x.date):'Data da assegnare')}${x.location?' · '+esc(x.location):''}${state.legs?' · '+esc(ETLegs.list(state).find(s=>s.id===x.legId)?.city||'Tappa non assegnata'):''}</small></div><span class="tag ${x.fixed?'fixed':''}">${x.fixed?'Vincolante':'Libera'}</span></div>`).join(''):'<p class="muted">Nessuna tappa futura. Organizza il prossimo giorno.</p>'))}
     ${panel('<div class="service-label">Dal tuo programma · funzionano offline</div><h2 style="margin-top:5px">Da tenere a mente</h2>'+tips.map(t=>'<div class="local-tip"><span class="tip-mark" aria-hidden="true">i</span>'+esc(t)+'</div>').join(''))}
@@ -182,7 +182,7 @@
     for(const b of document.querySelectorAll('#nav button'))b.classList.toggle('active',b.dataset.tab===tab);
     document.getElementById('heading').textContent=({home:'I miei viaggi',agenda:'Agenda',map:'Mappe',discover:'Scopri',more:'Strumenti'})[tab];document.querySelector('meta[name=theme-color]').content=themeDark?'#191a1c':'#f4efe6';
     bar.innerHTML='<div class="flex"><div><small>VIAGGI PERSONALI</small><h2>0 viaggi</h2></div><button onclick="ET5.newTrip()" '+(storageReadError?'disabled':'')+'>+ Crea viaggio</button></div><small id="v5-status" role="status">'+esc(tripNotice)+'</small>'+(legacyChanged?'<div class="notice">Una vecchia scheda ha modificato lo storico. Il nuovo archivio non è stato sovrascritto; chiudi la vecchia scheda e importa esplicitamente un suo backup se necessario.</div>':'');
-    const content=document.getElementById('content');if(tab==='more'){if(!['sync','collab-live'].includes(more))more='sync';content.innerHTML='<div class="row"></div>';showBackup();ETCollabLive.mount({active:more==='collab-live',render})}else{content.innerHTML=panel('<h2>Nessun viaggio personale</h2><p>Puoi creare un nuovo viaggio o ripristinare un backup privato da Altro. I gruppi condivisi rimangono separati.</p>');if(tab==='home')ETCollabLive.banner()}
+    const content=document.getElementById('content');if(tab==='more'){if(!['sync','collab-live'].includes(more))more='sync';content.innerHTML='<div class="row"></div>';showBackup();ETCollabLive.mount({active:more==='collab-live',render,localTrip:()=>book.active>=0?clone(state):null})}else{content.innerHTML=panel('<h2>Nessun viaggio personale</h2><p>Puoi creare un nuovo viaggio o ripristinare un backup privato da Altro. I gruppi condivisi rimangono separati.</p>');if(tab==='home')ETCollabLive.banner()}
     persist();
   }
   render=function(){
@@ -191,8 +191,8 @@
     if(tab==='agenda')document.getElementById('content').innerHTML=newAgenda();
     if(tab==='map')document.getElementById('content').innerHTML=mapView();
     if(tab==='home') document.getElementById('content').innerHTML=dashboard();
-    if(tab==='more'){if(more==='budget')ETBudgetUI.mount({trip:()=>clone(state),commit:x=>{state=x;persist()},render});showBackup();ETCollabLive.mount({active:more==='collab-live',render});ETSmartUI.mount({active:more==='smart',render,trip:()=>clone(state),commit:commitSmart});}
-    if(tab==='home'){ETCollabLive.banner();ETSmartUI.home({render,trip:()=>clone(state),commit:commitSmart});}
+    if(tab==='more'){if(more==='budget'){ETBudgetUI.mount({trip:()=>clone(state),commit:x=>{state=x;persist()},render});ETPartyUI.budget({trip:()=>clone(state),commit:x=>{state=x;persist()},render});}showBackup();ETCollabLive.mount({active:more==='collab-live',render,localTrip:()=>book.active>=0?clone(state):null});ETSmartUI.mount({active:more==='smart',render,trip:()=>clone(state),commit:commitSmart});}
+    if(tab==='home'){ETPartyUI.mount({trip:()=>clone(state),commit:x=>{state=x;persist()},render});ETCollabLive.banner();ETSmartUI.home({render,trip:()=>clone(state),commit:commitSmart});}
     if(tab==='discover')ETSmartUI.discovery({render,trip:()=>clone(state),commit:commitSmart});
     document.getElementById('heading').textContent=({home:'Il mio viaggio',agenda:'Agenda',map:'Mappe',discover:'Scopri',more:'Strumenti'})[tab];
     document.getElementById('theme').textContent=state.dark?'☀':'☾';
@@ -204,7 +204,7 @@
     switchTrip(value){closeDelete();tripNotice='';const i=Number(value);if(!Number.isInteger(i)||i<0||i>=book.trips.length)return;persist();book.active=i;state=clone(book.trips[i]);state.dark=themeDark;editIndex=-1;tripEditor=false;render();},
     newTrip(){if(storageReadError){alert('Ripristina prima l’archivio da un backup.');return}closeDelete();tripNotice='';persist();let newId;do{newId=ETBackup.id()}while(book.deletedTripIds.includes(newId)||book.trips.some(t=>t.id===newId));const x=cleanTrip({...clone(seed),id:newId,trip:'Nuovo viaggio',destination:'',budget:0,expenses:[],activities:[],tasks:[],notes:'',memories:[],start:'',end:'',participants:[],dark:state.dark});book.trips.push(x);book.active=book.trips.length-1;state=clone(x);editIndex=-1;tripEditor=true;render();bar.scrollIntoView({block:'start'});},
     deleteTrip(){showDelete()},cancelDelete(){closeDelete()},confirmDelete(){performDelete()},
-    changeMode(mode){if(book.active<0||!modes.includes(mode))return;state.mode=mode;render();},
+    changeMode(mode){if(book.active<0||!modes.includes(mode))return;state.mode=mode;state.party=ETParty.configure(state);render();},
     openEditor(){tripEditor=true;render();},
     closeEditor(){tripEditor=false;render();},
     changeRoute(type){changeRoute(type)},editorRouteChanged(select){const label=document.getElementById('return-field');if(label)label.hidden=select.value!=='roundtrip'},

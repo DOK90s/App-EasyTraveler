@@ -2,7 +2,7 @@
 (function(root,factory){if(typeof module==='object')module.exports=factory();else root.ETSmartCore=factory()})(this,function(){
 'use strict';
 const clone=x=>JSON.parse(JSON.stringify(x));
-const budgetData=t=>(typeof module==='object'?require('./budget-core.js'):globalThis.ETBudget).derive(t);
+const budgetData=t=>(typeof module==='object'?require('./budget-core.js'):globalThis.ETBudget).derive(typeof globalThis.ETPartyUI==='object'?globalThis.ETPartyUI.budgetTrip(t):t);
 const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const mins=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s||'')?Number(s.slice(0,2))*60+Number(s.slice(3)):-1;
 const dateOK=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
