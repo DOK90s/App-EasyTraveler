@@ -2,6 +2,7 @@
 (function(root,factory){if(typeof module==='object')module.exports=factory();else root.ETSmartCore=factory()})(this,function(){
 'use strict';
 const clone=x=>JSON.parse(JSON.stringify(x));
+const budgetData=t=>(typeof module==='object'?require('./budget-core.js'):globalThis.ETBudget).derive(t);
 const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const mins=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s||'')?Number(s.slice(0,2))*60+Number(s.slice(3)):-1;
 const dateOK=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
@@ -14,18 +15,18 @@ function weatherFresh(w,now){return !!(w&&typeof w.fetchedAt==='number'&&w.fetch
 function alerts(trip,prefs={},now=new Date(),weather=null){const p={...defaults,...prefs},out=[],today=day(now),minute=now.getHours()*60+now.getMinutes(),muted=quiet(p,now),flag=n=>trip.alerts?.[n]!==false;
  if(!p.enabled)return {active:[],suppressed:0,quiet:muted};
  const add=(id,priority,title,detail,action)=>out.push({id:trip.id+'|'+id,priority,title,detail,action});
- const items=trip.activities||[],todayItems=items.filter(a=>a.date===today).sort((a,b)=>mins(a.time)-mins(b.time)),remain=todayItems.filter(a=>mins(a.time)>=minute),due=trip.tasks?.filter(x=>!x.done)||[],spent=(trip.expenses||[]).reduce((a,x)=>a+Number(x.amount||0),0),budget=Number(trip.budget||0);
+ const items=trip.activities||[],todayItems=items.filter(a=>a.date===today).sort((a,b)=>mins(a.time)-mins(b.time)),remain=todayItems.filter(a=>mins(a.time)>=minute),due=trip.tasks?.filter(x=>!x.done)||[],spent=budgetData(trip).total.knownTotal/100,budget=Number(trip.budget||0);
  if(flag('Prenotazioni'))for(const a of remain.filter(x=>x.fixed)){const d=mins(a.time)-minute;if(d>=0&&d<=p.remindMinutes)add('appointment-'+today+'-'+key(fingerprint(a)),d<=30?'urgent':'important','Appuntamento alle '+a.time,a.title+' · '+d+' min. Orario salvato nel tuo programma, non stato live.','agenda')}
  if(flag('Trasporti'))for(const a of remain){const d=mins(a.time)-minute;if(d>=0&&d<=180&&/(treno|volo|aereo|bus|traghetto|metro|stazione|aeroporto|train|flight)/i.test(a.title))add('transport-'+today+'-'+key(fingerprint(a)),d<=30?'urgent':'important','Controlla il trasporto',a.title+' alle '+a.time+'. Verifica eventuali ritardi presso l’operatore.','transport')}
- if(flag('Budget')&&budget>0&&spent/budget>=.8)add('budget-'+today+'-'+(spent>budget?'over':'near'),spent>budget?'urgent':'important',spent>budget?'Budget superato':'Budget quasi esaurito','Hai speso '+spent.toFixed(2)+' € su '+budget.toFixed(2)+' €.','budget');
+ if(flag('Budget')&&budget>0&&spent/budget>=.8)add('budget-'+today+'-'+(spent>budget?'over':'near'),spent>budget?'urgent':'important',spent>budget?'Budget superato':'Budget quasi esaurito','Importi noti pagati o impegnati: '+spent.toFixed(2)+' € su '+budget.toFixed(2)+' €.','budget');
  if(due.length&&dateOK(trip.start)){const delta=Math.round((Date.parse(trip.start+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);if(delta>=0&&delta<=2)add('checklist-'+today,'important','Preparativi da completare',due.length+' compiti ancora aperti.','tasks')}
  if(flag('Meteo')&&weatherFresh(weather,now)){const w=weather.days.find(x=>x.date===today);if(w&&(w.rain>=60||w.wind>=45)){add('weather-'+today+'-'+key(weather.label||''),'important','Valuta un piano alternativo','Previsione '+(w.rain>=60?'pioggia '+Math.round(w.rain)+'%':'vento fino a '+Math.round(w.wind)+' km/h')+'. Non è un’allerta ufficiale.','weather')}}
- if(p.summary){const m=mins(p.morning),e=mins(p.evening);if(m>=0&&minute>=m&&minute<Math.min(e>=0?e:1140,m+300)){add('morning-'+today,'summary','Riepilogo del mattino',todayItems.length+' tappe oggi · '+due.length+' preparativi ancora aperti · '+(budget>0?(budget-spent).toFixed(2)+' € residui':'budget da definire')+'.','agenda')}
- if(e>=0&&minute>=e){const tomorrow=day(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1));add('evening-'+today,'summary','Riepilogo della sera',items.filter(a=>a.date===tomorrow).length+' tappe domani · '+spent.toFixed(2)+' € spesi finora.','agenda')}}
+ if(p.summary){const m=mins(p.morning),e=mins(p.evening);if(m>=0&&minute>=m&&minute<Math.min(e>=0?e:1140,m+300)){add('morning-'+today,'summary','Riepilogo del mattino',todayItems.length+' tappe oggi · '+due.length+' preparativi ancora aperti · '+(budget>0?(budget-spent).toFixed(2)+' € residui noti':'budget da definire')+'.','agenda')}
+ if(e>=0&&minute>=e){const tomorrow=day(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1));add('evening-'+today,'summary','Riepilogo della sera',items.filter(a=>a.date===tomorrow).length+' tappe domani · '+spent.toFixed(2)+' € pagati/impegnati noti.','agenda')}}
  const rank={urgent:0,important:1,summary:2};out.sort((a,b)=>rank[a.priority]-rank[b.priority]||a.title.localeCompare(b.title));
  const visible=out.filter(a=>!muted||a.priority==='urgent');return {active:visible,suppressed:out.length-visible.length,quiet:muted};
 }
-function suggestions(trip,now=new Date(),weather=null){const today=day(now),out=[],budget=Number(trip.budget||0),spent=(trip.expenses||[]).reduce((a,x)=>a+Number(x.amount||0),0),due=(trip.tasks||[]).filter(x=>!x.done);
+function suggestions(trip,now=new Date(),weather=null){const today=day(now),out=[],budget=Number(trip.budget||0),spent=budgetData(trip).total.knownTotal/100,due=(trip.tasks||[]).filter(x=>!x.done);
  const add=(id,title,reason,kind,draft)=>out.push({id,title,reason,kind,draft});
  const date=trip.start&&trip.start>today?trip.start:today;
  if(budget&&spent/budget>=.8)add('budget','Cerca alternative economiche','Il budget si sta esaurendo: valuta attività gratuite e controlla i prezzi prima di prenotare.','task',{title:'Verificare attività gratuite e budget restante',who:'Io',done:false});

@@ -1,10 +1,10 @@
 /* V5: local multi-trip workspace. No requests containing personal trip data. */
 (function(){
   'use strict';
-  const key='easytraveler-v5-trips-route-v5',previousKey='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker',previousMarkerKey='easytraveler-v5-legacy-marker';
+  const key='easytraveler-v5-trips-route-v6',previousKey='easytraveler-v5-trips-route-v5',olderKey='easytraveler-v5-trips-route-v4',legacyKey='easytraveler-v5-trips',legacyMarkerKey='easytraveler-v4-legacy-marker',previousMarkerKey='easytraveler-v6-legacy-marker',olderMarkerKey='easytraveler-v5-legacy-marker';
   const routes=['oneway','roundtrip','multileg'],routeLabels={oneway:'Solo andata',roundtrip:'Andata e ritorno',multileg:'Multi-tratta'};
   function fingerprint(s){s=String(s??'');let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return s.length+':'+(h>>>0)}
-  let legacyChanged=false;function checkLegacy(){try{let changed=false;for(const [k,m] of [[legacyKey,legacyMarkerKey],[previousKey,previousMarkerKey]]){const raw=localStorage.getItem(k),mark=localStorage.getItem(m);if(mark===null)localStorage.setItem(m,fingerprint(raw));else changed=changed||mark!==fingerprint(raw)}legacyChanged=changed}catch{}}checkLegacy();
+  let legacyChanged=false;function checkLegacy(){try{let changed=false;for(const [k,m] of [[legacyKey,legacyMarkerKey],[previousKey,previousMarkerKey],[olderKey,olderMarkerKey]]){const raw=localStorage.getItem(k),mark=localStorage.getItem(m);if(mark===null)localStorage.setItem(m,fingerprint(raw));else changed=changed||mark!==fingerprint(raw)}legacyChanged=changed}catch{}}checkLegacy();
   const clone=o=>JSON.parse(JSON.stringify(o));
   const modes=['Da sola/o','Coppia','Amici','Famiglia'];
   const dateOK=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -22,18 +22,18 @@
     if(x.routeType==='oneway'&&x.end){if(!x.savedReturnDate)x.savedReturnDate=x.end;else if(x.savedReturnDate!==x.end)x.routeType='roundtrip';if(x.routeType==='oneway')x.end=''}
     x.participants=Array.isArray(x.participants)?x.participants.filter(p=>typeof p==='string').slice(0,30):[];
     x.activities=Array.isArray(x.activities)?x.activities:[];
-    x.expenses=Array.isArray(x.expenses)?x.expenses:[];
+    x.expenses=(Array.isArray(x.expenses)?x.expenses:[]).map((e,i)=>ETBackup.expense(e,x.id,i));x.budgetAllocation=ETBackup.allocation(x.budgetAllocation);
     x.tasks=Array.isArray(x.tasks)?x.tasks:[];
     x.notes=String(x.notes||'');
     return x;
   }
   let book,editIndex=-1,tripEditor=false,storageReadError=false;
   try {
-    const authoritative=localStorage.getItem(key),raw=authoritative??localStorage.getItem(previousKey)??localStorage.getItem(legacyKey);
-    if(raw){try{const data=JSON.parse(raw);if(data&&Array.isArray(data.trips)&&Number.isInteger(data.active)&&(data.trips.length?data.active>=0&&data.active<data.trips.length:data.schemaVersion===5&&data.active===-1&&data.activeId===null)){
+    const authoritative=localStorage.getItem(key),raw=authoritative??localStorage.getItem(previousKey)??localStorage.getItem(olderKey)??localStorage.getItem(legacyKey);
+    if(raw){try{const data=JSON.parse(raw);if(data&&Array.isArray(data.trips)&&Number.isInteger(data.active)&&(data.trips.length?data.active>=0&&data.active<data.trips.length:data.schemaVersion>=5&&data.active===-1&&data.activeId===null)){
       const deletedTripIds=Array.isArray(data.deletedTripIds)?data.deletedTripIds.filter(ETBackup.isId):[];
       book={active:data.active,trips:data.trips.map(cleanTrip),device:data.device,deletedTripIds};
-      if(authoritative&&(!Array.isArray(data.deletedTripIds)||data.schemaVersion!==5||deletedTripIds.length!==data.deletedTripIds.length||new Set(deletedTripIds).size!==deletedTripIds.length||data.trips.some(t=>deletedTripIds.includes(t.id)))){book=null;storageReadError=true}
+      if(authoritative&&(!Array.isArray(data.deletedTripIds)||data.schemaVersion!==6||deletedTripIds.length!==data.deletedTripIds.length||new Set(deletedTripIds).size!==deletedTripIds.length||data.trips.some(t=>deletedTripIds.includes(t.id)))){book=null;storageReadError=true}
     }else if(authoritative)storageReadError=true}catch(e){if(authoritative)storageReadError=true}}
   }catch(e){storageReadError=true}
   if(!book)book={active:-1,activeId:null,trips:[],deletedTripIds:[]};
@@ -90,7 +90,7 @@
   const localDay=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   const localTime=(d=new Date())=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   function dashboard(){
-    const today=localDay(),now=localTime(),spent=sum(),budget=Number(state.budget)||0,remaining=budget-spent;
+    const today=localDay(),now=localTime(),derived=ETBudget.derive(state),spent=derived.total.knownTotal/100,budget=Number(state.budget)||0,remaining=budget-spent;
     const complete=state.tasks.filter(x=>x.done).length,total=state.tasks.length,preparePct=total?Math.round(100*complete/total):0;
     const spentPct=budget?Math.min(100,Math.max(0,100*spent/budget)):0;
     const dated=state.activities.filter(x=>dateOK(x.date)).sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
@@ -110,7 +110,7 @@
     if(!tips.length)tips.push('Il viaggio è organizzato. Controlla l’agenda per i prossimi appuntamenti.');
     const section=(title,button,action)=>`<div class="section-head"><h2>${title}</h2><button class="text-btn" onclick="${action}">${button} &#8250;</button></div>`;
     return `<section class="hero journey-ticket">${ticketArt}<div class="hero-copy"><small class="eyebrow">${esc(tripStatus)} • IL TUO VIAGGIO</small><h2>${esc(state.trip)}</h2><div class="destination">${esc(state.legs?ETLegs.summary(state.legs).route:state.destination||'Destinazione da definire')}</div><div class="ticket-meta"><span>${esc(dateRange)}</span><span>${esc(state.mode)}${state.participants.length?' · '+state.participants.length+' partecipanti':''}</span></div></div></section>
-    <div class="grid metric-grid">${panel(`<div class="metric-label">Budget residuo</div><div class="stat">${money(remaining)}</div><div class="meter ${remaining<0?'over':''}" role="progressbar" aria-label="Budget impiegato" aria-valuenow="${Math.round(spentPct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${spentPct}%"></span></div><small>${money(spent)} spesi${budget?'':' · imposta budget'}</small><div><button class="text-btn" onclick="goto('more');moreTab('budget')">Budget &#8250;</button></div>`)}${panel(`<div class="metric-label">Preparativi</div><div class="stat">${complete}/${total}</div><div class="meter" role="progressbar" aria-label="Checklist completata" aria-valuenow="${preparePct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${preparePct}%"></span></div><small>${total?preparePct+'% completato':'Nessun compito'}</small><div><button class="text-btn" onclick="goto('more');moreTab('tasks')">Checklist &#8250;</button></div>`)}</div>
+    <div class="grid metric-grid">${panel(`<div class="metric-label">Budget residuo noto</div><div class="stat">${money(remaining)}</div><div class="meter ${remaining<0?'over':''}" role="progressbar" aria-label="Budget impiegato" aria-valuenow="${Math.round(spentPct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${spentPct}%"></span></div><small>${money(spent)} pagati/impegnati${budget?'':' · imposta budget'}${derived.knownRemainingOnly?' · parziale':''}</small><div><button class="text-btn" onclick="goto('more');moreTab('budget')">Budget &#8250;</button></div>`)}${panel(`<div class="metric-label">Preparativi</div><div class="stat">${complete}/${total}</div><div class="meter" role="progressbar" aria-label="Checklist completata" aria-valuenow="${preparePct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${preparePct}%"></span></div><small>${total?preparePct+'% completato':'Nessun compito'}</small><div><button class="text-btn" onclick="goto('more');moreTab('tasks')">Checklist &#8250;</button></div>`)}</div>
     ${panel(section('Prossime tappe','Agenda',"goto('agenda')")+ (upcoming.length?upcoming.map(x=>`<div class="timeline-item"><div class="timeline-time">${esc(x.time||'--:--')}</div><div class="timeline-title">${esc(x.title)}<small>${esc(x.date?niceDate(x.date):'Data da assegnare')}${x.location?' · '+esc(x.location):''}${state.legs?' · '+esc(ETLegs.list(state).find(s=>s.id===x.legId)?.city||'Tappa non assegnata'):''}</small></div><span class="tag ${x.fixed?'fixed':''}">${x.fixed?'Vincolante':'Libera'}</span></div>`).join(''):'<p class="muted">Nessuna tappa futura. Organizza il prossimo giorno.</p>'))}
     ${panel('<div class="service-label">Dal tuo programma · funzionano offline</div><h2 style="margin-top:5px">Da tenere a mente</h2>'+tips.map(t=>'<div class="local-tip"><span class="tip-mark" aria-hidden="true">i</span>'+esc(t)+'</div>').join(''))}
     <div class="status-strip"><span class="status-dot ${navigator.onLine?'':'offline'}"></span><span id="local-connection">${navigator.onLine?'Online · dati locali':'Offline · dati locali'}</span></div>`;
@@ -191,7 +191,7 @@
     if(tab==='agenda')document.getElementById('content').innerHTML=newAgenda();
     if(tab==='map')document.getElementById('content').innerHTML=mapView();
     if(tab==='home') document.getElementById('content').innerHTML=dashboard();
-    if(tab==='more'){showBackup();ETCollabLive.mount({active:more==='collab-live',render});ETSmartUI.mount({active:more==='smart',render,trip:()=>clone(state),commit:commitSmart});}
+    if(tab==='more'){if(more==='budget')ETBudgetUI.mount({trip:()=>clone(state),commit:x=>{state=x;persist()},render});showBackup();ETCollabLive.mount({active:more==='collab-live',render});ETSmartUI.mount({active:more==='smart',render,trip:()=>clone(state),commit:commitSmart});}
     if(tab==='home'){ETCollabLive.banner();ETSmartUI.home({render,trip:()=>clone(state),commit:commitSmart});}
     if(tab==='discover')ETSmartUI.discovery({render,trip:()=>clone(state),commit:commitSmart});
     document.getElementById('heading').textContent=({home:'Il mio viaggio',agenda:'Agenda',map:'Mappe',discover:'Scopri',more:'Strumenti'})[tab];
