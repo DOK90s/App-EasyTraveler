@@ -102,3 +102,18 @@ body.dark .smart-urgent .smart-alert-tag{color:#f09485}body.dark .smart-summary 
 .smart-account-actions button:last-child:nth-child(3){grid-column:span 2}
 
 .delete-overlay{position:fixed;inset:0;background:#111b;z-index:100;display:grid;place-items:center;padding:18px}.delete-dialog{width:min(100%,420px);max-height:90vh;overflow:auto;background:var(--panel)}.delete-dialog .row{justify-content:flex-end}.danger-action{background:#9e342b!important;color:#fff!important}.danger-text{color:#94372d!important}body.dark .danger-text{color:#f3a198!important}.delete-dialog h2{overflow-wrap:anywhere}
+/* V5.8 practical route and private diary, mobile-first. */
+.route-day{margin-top:20px;border-top:1px solid var(--line,#ddd);padding-top:10px}
+.route-stop{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;gap:12px;padding:12px 0}
+.route-number{border-radius:50%;width:30px;height:30px;background:var(--gold,#d9bc86);color:#161616;display:grid;place-items:center;font-weight:700}
+.route-segment{margin:0 0 0 14px;padding:7px 0 12px 20px;border-left:2px solid #c6a86e}
+.route-segment .row{flex-wrap:wrap;gap:7px;margin:6px 0}
+.route-segment button{font-size:.86rem}
+.diary-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px;margin-top:12px}
+.diary-photo{margin:0;border:1px solid #9a8b6a55;border-radius:12px;padding:10px;overflow:hidden}
+.diary-photo img{width:100%;height:auto;max-height:300px;object-fit:contain;display:block;border-radius:8px}
+.diary-photo figcaption{font-size:.82rem;overflow-wrap:anywhere;margin:8px 0}
+#update-banner{margin:9px auto;padding:10px;max-width:780px;border:1px solid #d5b778;border-radius:10px}
+#update-banner[hidden]{display:none}
+
+.route-panel>label{display:grid;gap:6px}.route-segment>small{display:block;margin-bottom:4px}
