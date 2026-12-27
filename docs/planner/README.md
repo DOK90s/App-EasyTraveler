@@ -37,3 +37,7 @@ Dopo la ricerca di zona aprire **AI locale facoltativa**. Qwen3-0.6B sceglie un 
 La prima attivazione richiede il consenso al download di circa 408 MB (modello Unsloth GGUF 396.705.472 byte e motore wllama). È possibile fornire il file locale della stessa revisione. Il motore resta necessario. Richiede service worker attivo, memoria e spazio sufficienti. Safari può eliminare la cache o terminare la pagina per uso di memoria. La cache è separata dai dati di viaggio. Il pulsante di rimozione elimina il pacchetto AI.
 
 Test Chromium con file locale verificato tramite digest e consegna HTTP del modello simulata: `QWEN_FILE=/percorso/Qwen3-0.6B-Q4_K_M.gguf node tests/guide-browser.js`. Il test usa un profilo temporaneo, esegue inferenza reale due volte, la seconda senza rete. Modello di prova ottenuto dai cinque frammenti npm tripilot-model-qwen-part-1 … 5 versione 0.1.0-alpha.1. Riferimento e digest in local-guide.js. Licenze in vendor/wllama e vendor/LICENSE-Apache-2.0.txt.
+
+## Verifica dei servizi reali
+
+Con il server di prova su localhost:8111, `node tests/live-browser.js` esegue cinque richieste esplicite da Chromium, usando il nome Edimburgo e coordinate pubbliche di prova. Richiede accesso a Open-Meteo, Wikipedia, Overpass e OSRM. Non usa risposte simulate, chiavi o prenotazioni. Un errore di rete produce FAIL anche quando l’app dispone di una copia locale. Il controllo non verifica tariffe o corse live. La ricerca di zona riserva 285 risultati ai locali e 15 agli aeroporti.

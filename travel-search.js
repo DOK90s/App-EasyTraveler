@@ -32,17 +32,17 @@ async function request(url){
 }
 async function search(p){
  const center=p.lat.toFixed(4)+','+p.lon.toFixed(4);
- const query='[out:json][timeout:12];(nwr["amenity"~"^(restaurant|cafe|fast_food)$"]["name"](around:900,'+center+');nwr["aeroway"="aerodrome"]["name"](around:35000,'+center+'););out center 300;';
+ const query='[out:json][timeout:12];nwr["amenity"~"^(restaurant|cafe|fast_food)$"]["name"](around:900,'+center+');out center 285;nwr["aeroway"="aerodrome"]["name"](around:35000,'+center+');out center 15;';
  const res=await request('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query));
  if(res.remark||!Array.isArray(res.elements))throw Error('Dati incompleti');
  const items=[];
  for(const x of res.elements){
   const t=x.tags||{},c=x.center||x;
   if(!['node','way','relation'].includes(x.type)||!Number.isSafeInteger(x.id)||!t.name||!ETWeather.validCoord(c))continue;
-  items.push({name:String(t.name).slice(0,140),kind:t.amenity||'airport',hours:String(t.opening_hours||'').slice(0,240),
+  items.push({name:String(t.name).slice(0,140),kind:t.aeroway==='aerodrome'?'airport':t.amenity,hours:String(t.opening_hours||'').slice(0,240),
    cuisine:String(t.cuisine||'').slice(0,80),lat:c.lat,lon:c.lon,ref:x.type+'/'+x.id});
  }
- if(!items.length)throw Error('Nessun risultato');
+ if(!items.some(x=>x.kind!=='airport'))throw Error('Nessun risultato');
  return {items,center:p,label:p.label,time:Date.now(),sourceTime:res.osm3s?.timestamp_osm_base};
 }
 async function route(points){
