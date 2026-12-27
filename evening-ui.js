@@ -23,6 +23,7 @@ function preview(t){
  ${rows.map((r,i)=>`<article class="item"><b>${r.time} – ${P.clock(P.minutes(r.time)+r.duration)} · ${r.duration} min</b><br><small>${r.kind}</small><h3>${esc(r.title)}</h3>${esc(r.location)}<br><small>${esc(r.notes)}</small></article>`).join('')}
  <p>${plan.fixed.length?'Vincoli registrati · '+plan.fixed.map(r=>esc(r.title)).join(', '):''}</p>
  <p role="alert">${conflicts.length?'Conflitti · '+conflicts.map(esc).join('<br>'):'Nessuna sovrapposizione rilevata. Per impegni senza durata si controlla solo l’ora di inizio.'}</p>
+ ${ETGeo.card(t,plan,rows)}
  <section id="evening-map" class="item"><div class="service-label">Mappa schematica · ${esc(plan.city)}</div>
  <p>Ordine delle tappe, senza scala né percorsi calcolati. Luoghi indicativi se non specificati.</p>
  ${rows.map((r,i)=>`<div style="display:flex;gap:14px;align-items:start"><div style="text-align:center"><strong style="display:block;border-radius:50%;background:#16574f;color:white;width:30px;line-height:30px">${i+1}</strong>${i<rows.length-1?'↓':''}</div><div style="padding-bottom:18px;overflow-wrap:anywhere"><b>${r.time} · ${esc(r.title)}</b><br>${esc(r.location)}</div></div>`).join('')}</section>

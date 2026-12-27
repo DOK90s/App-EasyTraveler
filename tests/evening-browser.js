@@ -38,7 +38,7 @@ const wish='Giorno 29 arriviamo all’aeroporto di Edimburgo alle 18:30, salvo e
  await form.locator('textarea').fill('ritardo 15 min, pioggia');
  await form.locator('button').first().click();
  assert.match(await preview.innerText(),/18:45/);
- await preview.locator('details summary').click();
+ await preview.getByText('Prima della modifica',{exact:true}).click();
  assert.match(await preview.innerText(),/345.00 €/);
  assert.match(await preview.innerText(),/Pausa al coperto/);
  assert.equal(await page.locator('#evening-map strong').count(),5);

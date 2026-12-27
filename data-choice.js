@@ -2,8 +2,10 @@
 (function(){
 'use strict';
 const prefix='et-wifi-reminder:';
-const names={city:'Ricerca città',places:'Luoghi',weather:'Meteo',ocr:'Lettura documenti'};
+const names={osm:'Zona offline',road:'Percorso auto',city:'Ricerca città',places:'Luoghi',weather:'Meteo',ocr:'Lettura documenti'};
 const details={
+ osm:'Invio del centro pubblico a Overpass per locali e aeroporti. Nessun dato di prenotazione.',
+ road:'Invio a OSRM delle coordinate elencate, che potrebbero rivelare il tuo alloggio. Nessun nome o testo.',
  city:'Fino a 5 risultati da Open-Meteo / GeoNames. Invio del nome della città.',
  places:'Fino a 15 luoghi da Wikipedia. Invio delle coordinate del centro città.',
  weather:'Previsioni fino a 7 giorni da Open-Meteo. Invio delle coordinate del centro città.',
@@ -32,8 +34,8 @@ function ask(kind,id,label='',last=null){
  <small>Se aspetti, dovrai riavviare tu il download.</small></form>`;
  dialog.querySelector('strong').textContent=names[kind]+(label?' · '+label:'');
  dialog.querySelector('div').textContent=details[kind];
- const size=kind==='ocr'?'16,5 MB per il pacchetto completo':'0,01 MB indicativi per i dati testuali, escluso traffico di connessione';
- dialog.querySelector('small').textContent='Stima · '+size+'. '+(kind==='city'?'Ricerca temporanea, non salvata.':'Ultimo download · '+stamp(last));
+ const size=kind==='osm'?'0,3 MB indicativi, variabili con i risultati':kind==='road'?'0,1 MB indicativi, variabili con la distanza':kind==='ocr'?'16,5 MB per il pacchetto completo':'0,01 MB indicativi per i dati testuali, escluso traffico di connessione';
+ dialog.querySelector('small').textContent='Stima · '+size+'. '+(['city','road'].includes(kind)?'Ricerca temporanea, non salvata.':'Ultimo download · '+stamp(last));
  dialog.querySelector('[value=now]').disabled=!navigator.onLine;
  return new Promise(resolve=>{
   dialog.onclose=()=>{

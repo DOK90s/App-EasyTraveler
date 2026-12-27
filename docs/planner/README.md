@@ -21,3 +21,11 @@ In Assistente → Luoghi o Meteo cerca una città e scegli il risultato per salv
 Aspetta il Wi-Fi salva un promemoria locale. Nessun controllo in background, nessun invio al cambio di rete. Tornare alla stessa funzione e confermare quando la connessione è adatta. Continua offline annulla la richiesta. L'orario di download indica quando la copia è stata acquisita. La data effettiva di aggiornamento del fornitore può essere ignota.
 
 Con il server locale attivo eseguire anche `node tests/data-browser.js`. Il test simula le risposte dei servizi e lo stato della cache OCR.
+
+## Ricerca e coordinate
+
+Nell’anteprima aprire **Ristoranti, mappa e percorsi**. La città viene cercata su Open-Meteo / GeoNames. Una seconda conferma invia il centro selezionato a Overpass (OpenStreetMap) per un massimo complessivo di 300 elementi tra locali entro 900 m e aeroporti entro 35 km. Gli orari sono i tag originali, senza calcolo delle aperture. Un piccolo classificatore Naive Bayes addestrato su esempi italiani inclusi nell’app ordina le categorie caffè, ristorante e pasto veloce. Non interpreta liberamente una conversazione, non verifica prezzi e non interroga il web generico.
+
+La copia della zona è locale ed eliminabile. Il grafico geografico proietta le coordinate su un piano locale senza sfondo cartografico. Le coordinate mancanti sono omesse. Per l’alloggio scegliere manualmente un punto, che può essere un incrocio vicino. La richiesta separata a OSRM invia solo le coordinate elencate. OSRM restituisce un itinerario in auto e una stima senza traffico. Nessuna modifica dell’Agenda. Il percorso è temporaneo. Le dimensioni indicate sono stime orientative, senza garanzia né limite di traffico. I server pubblici possono applicare limiti, bloccare CORS o essere indisponibili. Prima dell’uso commerciale rivalutare licenze e condizioni dei provider. Nessuna tariffa o corsa in tempo reale è importata.
+
+Con il server su 8111 eseguire `node tests/geo-browser.js` per il flusso con dati simulati. Per la prova WebKitGTK eseguire `python3 tests/webkit-smoke.py` dalla radice e aprire http://127.0.0.1:8137/check in un profilo privato vuoto. Controllare nel log la richiesta /result?PASS. La prova copre l’arrivo, l’alloggio, il rinvio Wi-Fi e la conferma in Agenda. Non è una prova di Safari iOS.
