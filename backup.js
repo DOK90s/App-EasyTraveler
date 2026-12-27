@@ -20,7 +20,13 @@
   function date(v,label){if(v==='')return '';if(typeof v!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v))error(label+': data non valida.');const d=new Date(v+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v)error(label+': data non valida.');return v}
   function time(v,label){if(typeof v!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v))error(label+': ora non valida.');return v}
   function list(v,max,label,fn){if(!Array.isArray(v)||v.length>max)error(label+': elenco non valido.');return v.map(x=>fn(x))}
-  function activity(o){checkKeys(o,['title','time','fixed','date','location','legId'],'Attività');return {title:text(o.title,10000,'Attività',false),time:time(o.time,'Attività'),fixed:boolean(o.fixed,'Attività'),date:date(o.date??'','Attività'),location:text(o.location??'',10000,'Luogo'),...(o.legId!==undefined?{legId:o.legId}:{})}}
+  function activity(o){
+    if(o.duration!==undefined&&(!Number.isInteger(o.duration)||o.duration<1||o.duration>1440))error('Durata non valida.');
+    if(o.kind!==undefined&&!['Attività','Trasferimento'].includes(o.kind))error('Tipo attività non valido.');
+    checkKeys(o,['duration','kind','notes','title','time','fixed','date','location','legId'],'Attività');return {
+    ...(o.duration!==undefined?{duration:o.duration}:{}),
+    ...(o.kind!==undefined?{kind:o.kind}:{}),
+    ...(o.notes!==undefined?{notes:text(o.notes,2000,'Note')}:{}),title:text(o.title,10000,'Attività',false),time:time(o.time,'Attività'),fixed:boolean(o.fixed,'Attività'),date:date(o.date??'','Attività'),location:text(o.location??'',10000,'Luogo'),...(o.legId!==undefined?{legId:o.legId}:{})}}
   const cats=['transportLodging','activityFood','uncategorized'];
   function expenseId(tripId,i){const src=String(tripId).toLowerCase()+':expense:'+i;let out='';for(let j=0;j<4;j++){let h=2166136261^Math.imul(j+1,2654435761);for(let k=0;k<src.length;k++)h=Math.imul(h^src.charCodeAt(k),16777619);out+=(h>>>0).toString(16).padStart(8,'0')}return out.slice(0,8)+'-'+out.slice(8,12)+'-4'+out.slice(13,16)+'-8'+out.slice(17,20)+'-'+out.slice(20)}
   function expense(o,tripId,i){checkKeys(o,['id','title','amount','payer','category','currency','eurEquivalent','bookingId','kind'],'Spesa');const idValue=o.id??expenseId(tripId,i),category=o.category??'uncategorized',currency=o.currency??'EUR',kind=o.kind??'expense',bookingId=o.bookingId??null;if(!isId(idValue)||!cats.includes(category)||!/^[A-Z]{3}$/.test(currency)||!['expense','refund'].includes(kind)||bookingId!==null&&!isId(bookingId))error('Spesa non valida.');return {id:idValue,title:text(o.title,10000,'Spesa',false),amount:value(o.amount,'Spesa'),payer:text(o.payer,10000,'Persona',false),category,currency,eurEquivalent:o.eurEquivalent==null?null:value(o.eurEquivalent,'Cambio confermato'),bookingId,kind}}
