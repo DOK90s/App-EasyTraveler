@@ -41,3 +41,9 @@ Test Chromium con file locale verificato tramite digest e consegna HTTP del mode
 ## Verifica dei servizi reali
 
 Con il server di prova su localhost:8111, `node tests/live-browser.js` esegue cinque richieste esplicite da Chromium, usando il nome Edimburgo e coordinate pubbliche di prova. Richiede accesso a Open-Meteo, Wikipedia, Overpass e OSRM. Non usa risposte simulate, chiavi o prenotazioni. Un errore di rete produce FAIL anche quando l’app dispone di una copia locale. Il controllo non verifica tariffe o corse live. La ricerca di zona riserva 285 risultati ai locali e 15 agli aeroporti.
+
+## Beta privata e GitHub Actions
+
+Il workflow EasyTraveler beta usa un runner standard ubuntu-latest solo sul branch feature/easytraveler-v5.8 di un repository pubblico. Non pubblica il sito e non usa segreti. Se GitHub blocca l’avvio per motivi amministrativi, nessun test di quel job è eseguito.
+
+Per preparare la beta creare una cartella dist vuota fuori dal repository ed eseguire `python3 tests/beta-build.py /percorso/dist`. Il pacchetto contiene un pannello di prova separato e blocca le connessioni al backend di produzione. La beta è destinata a dati fittizi, con origine distinta dalla PWA principale. Su Safari aprire il pannello EasyTraveler Beta, creare il viaggio di prova, rivedere la proposta e confermare. Provare la riapertura in modalità aereo dopo avere verificato la cache. Il pulsante di diagnostica contatta i cinque servizi pubblici dal dispositivo ed espone i risultati soltanto nella pagina. Non prova le tariffe. Per i prezzi confrontare direttamente i siti ufficiali di Edinburgh Trams e Lothian Buses e registrare la fonte con data e ora in Trasporti.
