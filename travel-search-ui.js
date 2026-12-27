@@ -43,7 +43,16 @@ function body(s){
  ${s.cities.map((c,i)=>`<button type="button" onclick="ETGeo.load(${i})">Scarica zona · ${esc(c.label)}</button>`).join('')}
  <p role="status">${esc(s.status)}</p>
  ${pack?`<p><b>${esc(pack.label)}</b> · copia del ${esc(ETDataChoice.stamp(pack.time))}<br>Base OSM · ${esc(pack.sourceTime||'data ignota')}. Dati potenzialmente superati.</p>
- <form class="v5-form" onsubmit="ETGeo.rank(event)"><label>Preferenza locale<input name="preference" maxlength="120" placeholder="Cena tipica, caffè o panino veloce"></label><button>Ordina offline</button></form>
+ <form class="v5-form" onsubmit="ETGeo.rank(event)"><label>Preferenza locale<input name="preference" maxlength="120" placeholder="Cena tipica, caffè o panino veloce"></label><button>Ordina offline</button>
+ <details><summary>AI locale facoltativa · circa 408 MB</summary>
+ <p>Qwen3 suggerisce un locale fra i primi nove risultati usando nome, tipo e cucina. Può sbagliare. Richiede memoria e può essere lento sul telefono. Le preferenze restano qui.</p>
+ ${ETDataChoice.notice('device',['model'])}
+ <label>File locale facoltativo · Qwen3-0.6B-Q4_K_M.gguf di Unsloth<input name="modelFile" type="file" accept=".gguf"></label>
+ <button type="button" onclick="ETGeo.recommend(this)">Suggerisci con Qwen3</button>
+ <button type="button" class="secondary" onclick="ETGuide.cancel()">Interrompi</button>
+ <button type="button" class="secondary" onclick="ETGeo.removeModel(this)">Rimuovi modello</button>
+ <p role="status" data-ai></p>
+ </details></form>
  <small>${s.focus?'Prima · '+kinds[s.focus]:'Ordine della fonte'} · entro 900 m dal centro. Orari originali da verificare.</small>
  <div style="max-height:300px;overflow:auto">${ranked.slice(0,20).map(v=>`<article class="item"><b>${esc(v.name)}</b> · ${kinds[v.kind]} ${esc(v.cuisine)}<br>Orari · ${esc(v.hours||'ignoti')}<br><a href="https://www.openstreetmap.org/${esc(v.ref)}" target="_blank" rel="noreferrer">Fonte OSM</a>
  <button type="button" onclick="ETGeo.pick(${v.i},'food')">Per cena</button>
@@ -93,6 +102,24 @@ window.ETGeo={card,
    localStorage.setItem(key(s.id),JSON.stringify(pack));
    Object.assign(s,{pack,cities:[],selected:Object.create(null),inputs:[],status:'Copia salvata.'});
   });
+ },
+ async recommend(button){
+  const form=button.form,output=form.querySelector('[data-ai]');
+  const text=form.elements.preference.value.trim();
+  if(!navigator.serviceWorker?.controller){output.textContent='Ricarica la pagina dopo l’installazione offline per usare il modello.';return}
+  if(!text){output.textContent='Scrivi prima una preferenza.';return}
+  const items=state.pack.items.filter(x=>['cafe','restaurant','fast_food'].includes(x.kind))
+   .sort((a,b)=>Number(b.kind===state.focus)-Number(a.kind===state.focus));
+  if(!items.length){output.textContent='Non ci sono locali da confrontare.';return}
+  button.disabled=true;
+  try{
+   const match=await ETGuide.select(items,text,msg=>output.textContent=msg,form.elements.modelFile.files[0]);
+   output.textContent=match?'Consiglio AI · '+match.name+' · verifica orari e prezzi nella scheda.':'Nessuna scelta. Puoi usare Ordina offline.';
+  }catch{output.textContent='AI non disponibile. Verifica spazio, memoria e connessione. Puoi usare Ordina offline.'}
+  finally{button.disabled=false}
+ },
+ async removeModel(button){
+  button.form.querySelector('[data-ai]').textContent=await ETGuide.remove()?'Modello rimosso.':'Attendi la fine dell’operazione.';
  },
  rank(e){e.preventDefault();state.focus=S.classify(e.target.elements.preference.value);refresh(state)},
  pick(i,k){

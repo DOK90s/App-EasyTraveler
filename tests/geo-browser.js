@@ -33,7 +33,7 @@ const key='easytraveler-v5-trips-route-v9';
  await page.waitForLoadState('networkidle');
  const open=async()=>{
   await page.evaluate(()=>{ETPlannerUI.setText('Giorno 29 aeroporto alle 18:30');ETSmartUI.open('planner')});
-  await page.locator('#travel-search summary').click();
+  await page.locator('#travel-search > summary').click();
  };
  await open();
  const click=text=>page.getByText(text,{exact:true}).click();

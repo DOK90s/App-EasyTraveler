@@ -1,0 +1,5 @@
+@wllama/wllama 4.1.0, npm distribution, esm/index.min.js and esm/wasm/wllama.wasm.
+https://github.com/ngxson/wllama
+Includes llama.cpp, MIT, Copyright (c) 2023-2026 The ggml authors. See LICENCE for MIT terms.
+Qwen3-0.6B (Qwen), Q4_K_M quantization by Unsloth, Apache-2.0.
+The model is downloaded separately on request. https://huggingface.co/unsloth/Qwen3-0.6B-GGUF
