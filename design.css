@@ -119,3 +119,8 @@ body.dark .smart-urgent .smart-alert-tag{color:#f09485}body.dark .smart-summary 
 .route-panel>label{display:grid;gap:6px}.route-segment>small{display:block;margin-bottom:4px}
 /* Private travel album: explicit photo selection and local export. */
 .album-panel .album-privacy{margin:12px 0}.album-panel .album-privacy p{margin:5px 0 0}.album-panel #album-export{width:100%;min-height:44px}.album-panel .row button{flex:1;min-height:44px}.album-selection{display:flex;align-items:center;gap:7px;min-height:44px;font-size:.86rem;cursor:pointer}.album-selection input{width:20px;height:20px;accent-color:var(--accent)}#album-status{overflow-wrap:anywhere;min-height:1em}#album-selected{margin:9px 0}
+
+#data-choice{width:min(90vw,390px);max-height:88vh;overflow:auto;overflow-wrap:anywhere;border:0;border-radius:20px;padding:22px;background:#fffaf1;color:#26231f}
+#data-choice::backdrop{background:rgba(15,26,30,.6)}
+#data-choice h2,#data-choice p{margin:0}
+#data-choice small{color:#615746}

@@ -47,13 +47,17 @@ window.ETEveningUI={
    try{const q=P.resolve(t,pending);P.build(q);plan=q;previous=[];message=''}catch(e){message=e.message;plan=null}
    pending='';
   }
+  const saved=plan&&ctx.caches?.[plan.legId?t.id+':'+plan.legId:t.id];
+  const options=saved&&ETPlanner.matchesCity(plan.city,saved.label)&&saved.items?.length?
+   `<small>Idee da Wikipedia · copia del ${esc(ETDataChoice.stamp(saved.fetchedAt))}. Verifica distanza, accesso e orari. I dati possono essere superati.</small>
+   <select aria-label="Alternative salvate" onchange="this.form.elements.place.value=this.value"><option value="">Scegli una sosta salvata</option>${saved.items.map(x=>`<option>${esc(x.title)}</option>`).join('')}</select>`:'';
   return `<section class="panel planner-panel" id="evening" style="overflow-wrap:anywhere;scroll-margin-top:90px"><div class="service-label">Assistente locale · regole offline</div>
   <h2>Serata dall’aeroporto</h2>
   <form class="v5-form" oninput="ETEveningUI.dirty()" onsubmit="ETEveningUI.submit(event)">
   <label>${plan?'Modifica la proposta':'Descrivi l’arrivo'}<textarea rows="2" name="wish" maxlength="700" placeholder="${plan?'Ritardo 20 min, pioggia, cena 45 min':'Giorno 29 aeroporto alle 18:30 con zaini'}"></textarea></label>
   ${plan?`<small>Prova “margine 30 min”, “tragitto 55 min”, “ultimo tratto 20 min”, “taxi”, “tram”, “senza cena” o “alle 19:00”.</small>
   <label>Alloggio<select name="hotel"><option value="-1">Scegli</option>${plan.hotels.map((b,i)=>`<option value="${i}" ${plan.hotel===i?'selected':''}>${esc(b.title)}</option>`).join('')}</select></label>
-  <label>Sosta scelta<input name="place" maxlength="150" value="${esc(plan.place)}"></label>
+  ${options}<label>Sosta scelta<input name="place" maxlength="150" value="${esc(plan.place)}"></label>
   <label>Ristorante scelto<input name="food" maxlength="150" value="${esc(plan.food)}"></label>
   <label>Solo extra non registrati (€), escluse prenotazioni e spese<input name="cost" type="number" step=".01" min="0" max="1000000" value="${esc(plan.cost)}"></label>`:''}
   <button>${plan?'Aggiorna anteprima':'Proponi una serata'}</button>

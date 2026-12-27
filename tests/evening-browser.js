@@ -23,7 +23,7 @@ const wish='Giorno 29 arriviamo all’aeroporto di Edimburgo alle 18:30, salvo e
  assert.equal((await read()).bookings.length,1);
  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
  await c.setOffline(true);
- await page.reload();
+ await page.reload({waitUntil:'networkidle'});
  await page.locator('textarea[name=wish]').first().fill(wish);
  await page.getByText('Organizza la giornata',{exact:true}).click();
  const preview=page.locator('#evening-preview');
