@@ -1,7 +1,7 @@
 /* Conservative document parser: labelled evidence only, never automatic itinerary mutations. */
 (function(root,factory){if(typeof module==='object')module.exports=factory();else root.ETOCRParser=factory()})(typeof window==='object'?window:globalThis,function(){
 'use strict';
-const fields=['bookingCode','ticketNumber','serviceNumber','carrier','transport','route','date','time','origin','destination','departureDate','departureTime','arrivalDate','arrivalTime','accommodation','address','checkInDate','checkInTime','checkOutDate','checkOutTime','price','currency'];
+const fields=['bookingCode','ticketNumber','serviceNumber','carrier','transport','route','date','time','origin','destination','departureDate','departureTime','arrivalDate','arrivalTime','accommodation','address','checkInDate','checkInTime','checkOutDate','checkOutTime','price','currency','passengers','terminal','platform','carriage','seat','cabin','rooms','activity'];
 const collapse=x=>String(x||'').normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').trim();
 const names={
  bookingCode:/^(?:codice\s+(?:di\s+)?prenotazione|riferimento\s+prenotazione|booking\s+(?:reference|code|number)|reservation\s+(?:reference|code|number)|confirmation\s+(?:code|number)|PNR)\s*[:#-]?\s*(.+)$/i,
@@ -12,7 +12,12 @@ const names={
  origin:/^(?:da|from|origine|departure station|departure airport|stazione di partenza|aeroporto di partenza)\s*[:#-]\s*(.+)$/i,
  destination:/^(?:a|to|destinazione|arrival station|arrival airport|stazione di arrivo|aeroporto di arrivo)\s*[:#-]\s*(.+)$/i,
  accommodation:/^(?:struttura|nome\s+alloggio|alloggio|nome\s+hotel|hotel|accommodation|property)\s*[:#-]\s*(.+)$/i,
- address:/^(?:indirizzo|address|hotel address|indirizzo hotel)\s*[:#-]\s*(.+)$/i
+ address:/^(?:indirizzo|address|hotel address|indirizzo hotel)\s*[:#-]\s*(.+)$/i,
+ passengers:/^(?:passeggeri|ospiti|passengers|guests|travellers|travelers)\s*[:#-]?\s*(.+)$/i,
+ terminal:/^(?:terminal)\s*[:#-]?\s*(.+)$/i, platform:/^(?:binario|banchina|platform|gate)\s*[:#-]?\s*(.+)$/i,
+ carriage:/^(?:carrozza|coach|carriage|wagon)\s*[:#-]?\s*(.+)$/i, seat:/^(?:posto|posti|seat|seats)\s*[:#-]?\s*(.+)$/i,
+ cabin:/^(?:cabina|cabin|room)\s*[:#-]?\s*(.+)$/i, rooms:/^(?:camere|rooms)\s*[:#-]?\s*(.+)$/i,
+ activity:/^(?:attività|attivita|activity|tour)\s*[:#-]?\s*(.+)$/i
 };
 const scheduling=[
  ['departure',/^(?:partenza|departure|depart|data\s+partenza|departure date|ora\s+partenza|departure time)\s*[:#-]\s*(.+)$/i],
