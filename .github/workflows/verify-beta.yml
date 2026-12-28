@@ -1,0 +1,30 @@
+name: EasyTraveler beta
+on:
+  push:
+    branches: [feature/easytraveler-v5.8]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node --test tests/*.test.cjs
+      - name: Browser setup
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(which google-chrome)" >> "$GITHUB_ENV"
+          python3 -m http.server 8111 --bind 127.0.0.1 > "$RUNNER_TEMP/easytraveler.log" 2>&1 &
+      - name: Synthetic trip and offline scenarios
+        run: |
+          node tests/evening-browser.js
+          node tests/data-browser.js
+          node tests/geo-browser.js
+      - name: Public Edinburgh services in Chromium
+        if: always()
+        run: node tests/live-browser.js
