@@ -23,6 +23,7 @@ const key='easytraveler-v5-trips-route-v9';
  await page.route(/^https:\/\/(geocoding-api.open-meteo.com|overpass-api.de|router.project-osrm.org)\//,route=>{
   const url=route.request().url();
   calls.push(url);
+  if(calls.length>3&&(url.includes('overpass')||url.includes('osrm')))return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'Unavailable'});
   const json=url.includes('overpass')?{elements:[
    {type:'node',id:10,tags:{name:'Cena test',amenity:'restaurant',opening_hours:'Mo-Fr 18:00-21:00'},lat:55.952,lon:-3.21},
    {type:'node',id:12,tags:{name:'Aeroporto test',aeroway:'aerodrome'},lat:55.94,lon:-3.36}
@@ -60,6 +61,20 @@ const key='easytraveler-v5-trips-route-v9';
  assert.equal(calls.length,3);
  assert.ok(calls.every(url=>!url.includes('Aurora')&&!url.includes('Scozia')));
  assert.equal((await read()).activities.length,0);
+ await page.locator('[name=p4]').fill('55.959, -3.225');
+ assert.equal(await page.locator('#geo-chart svg').count(),0);
+ await click('Calcola in auto con OSRM');
+ await accept();
+ await page.getByText(/OSRM non disponibile.*503/).waitFor();
+ assert.match(await page.locator('#geo-chart').innerText(),/Nessun percorso calcolato/);
+ await page.waitForTimeout(3100); // Public geocoder cooldown
+ await click('Cerca centro città');
+ await accept();
+ await click('Scarica zona · Edimburgo');
+ await accept();
+ await page.getByText(/503.*Copia di Edimburgo.*conservata/).waitFor();
+ assert.equal(calls.length,6);
+ console.log('PASS cambio coordinate, 503 OSRM e Overpass, copia e tratteggio');
  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
  await c.setOffline(true);
  await page.reload({waitUntil:'networkidle'});

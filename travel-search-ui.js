@@ -20,14 +20,15 @@ function transport(s){
  <p>Partenza di confronto · ${esc(x.departureAt)}</p>
  ${x.options.map(o=>{
   const price=o.prices.slice().sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt))[0];
+  const source=/^https:\/\//i.test(o.source.url)?`<a href="${esc(o.source.url)}" target="_blank" rel="noopener noreferrer">${esc(o.source.label)}</a>`:esc(o.source.label);
   return `<p>${esc(o.title)} · ${esc(o.fare)} · ${o.durationMinutes===null?'durata ignota':o.durationMinutes+' min'}<br>
-  ${price?esc(price.amount+' '+price.currency+' · '+ETDataChoice.stamp(price.checkedAt)):'Costo ignoto'}
-  <br>Fonte dichiarata · ${esc(o.source.label)} · ${esc(ETDataChoice.stamp(o.checkedAt))}</p>`;
+  ${price?'Totale manuale per '+x.partySize+' · '+esc(price.amount+' '+price.currency+' · '+ETDataChoice.stamp(price.checkedAt)):'Costo ignoto'}
+  <br>Fonte dichiarata · ${source} · ${esc(ETDataChoice.stamp(o.checkedAt))}</p>`;
  }).join('')}</article>`).join('');
  return `<h3>Orari e tariffe</h3><p>Verifica le corse prima di partire. I confronti del giorno sono inseriti a mano e possono riguardare altre tratte.</p>
- ${/edimburgo|edinburgh/i.test(s.cityName)?'<p>Consulta i gestori online · <a target="_blank" rel="noreferrer" href="https://edinburghtrams.com/">Edinburgh Trams</a> · <a target="_blank" rel="noreferrer" href="https://www.lothianbuses.com/">Lothian Buses</a></p>':''}
+ ${/edimburgo|edinburgh/i.test(s.cityName)?'<p>Fonti ufficiali da consultare online. Nessun prezzo verificato automaticamente.<br> <a target="_blank" rel="noreferrer" href="https://edinburghtrams.com/tickets">Edinburgh Trams · biglietti</a> · <a target="_blank" rel="noreferrer" href="https://www.lothianbuses.com/airport/">Lothian Buses · aeroporto</a></p>':''}
  ${records||'Nessun confronto salvato. Orari e costi ignoti.'}
- <button class="secondary" onclick="ETSmartUI.view('transport')">Confronta trasporti</button>`;
+ <button class="secondary" onclick="ETSmartUI.view('transport')">Inserisci o confronta tariffe</button>`;
 }
 function body(s){
  const pack=s.pack;
@@ -64,7 +65,7 @@ function body(s){
   const point=i===1?pack?.center:s.selected?.[r.location];
   return `<label>${i+1} · ${esc(r.location)}<input name="p${i}" placeholder="lat, lon" value="${esc(s.inputs?.[i]?.name===r.location?s.inputs[i].value:point?point.lat+', '+point.lon:'')}"></label>`;
  }).join('')}
- ${list.filter(x=>x.kind==='airport').map(v=>`<button type="button" class="secondary" onclick="this.form.elements.p0.value='${Number(v.lat)}, ${Number(v.lon)}'">Parti da ${esc(v.name)}</button>`).join('')}
+ ${list.filter(x=>x.kind==='airport').map(v=>`<button type="button" class="secondary" onclick="this.form.elements.p0.value='${Number(v.lat)}, ${Number(v.lon)}';this.form.dispatchEvent(new Event('input'))">Parti da ${esc(v.name)}</button>`).join('')}
  <button>Disegna offline</button><button name="road" value="yes">Calcola in auto con OSRM</button></form>
  <div id="geo-chart"></div>
  ${transport(s)}
@@ -83,7 +84,7 @@ async function run(kind,label,task){
   s.status='Ricerca in corso…';
   refresh(s);
   await task(s);
- }catch{s.status='Dati non disponibili. Verifica la connessione o riprova più tardi. Copie esistenti conservate.'}
+ }catch(e){s.status=ETDataChoice.fallback(e,s.pack)}
  finally{s.busy=false;refresh(s)}
 }
 window.ETGeo={card,
@@ -91,7 +92,7 @@ window.ETGeo={card,
   e.preventDefault();
   const city=e.target.elements.city.value.trim();
   if(!ETWeather.validCity(city))return alert('Inserisci solo il nome della città.');
-  state.city=city;
+  state.city=city;state.cities=[];
   run('city',city,async s=>{s.cities=await geo.search(city);s.status=s.cities.length?'Scegli il centro corretto.':'Nessun risultato.'});
  },
  load(i){
@@ -136,6 +137,7 @@ window.ETGeo={card,
  async draw(e){
   e.preventDefault();
   const s=state,form=e.target,out=document.getElementById('geo-chart'),points=[];
+  form.oninput=()=>{s.inputs=null;out.textContent='Coordinate cambiate. Ridisegna la mappa.'};
   out.textContent='';
   s.inputs=s.rows.map((r,i)=>({name:r.location,value:form.elements['p'+i].value.trim()}));
   for(const [i,x] of s.inputs.entries()){
@@ -157,7 +159,7 @@ window.ETGeo={card,
   try{
    const r=await S.route(points);
    if(s.inputs===token)out.innerHTML=S.chart(points,r.line)+`OSRM · ${esc(ETDataChoice.stamp(r.time))} · ${r.km} km, ${r.minutes} min stimati in auto tra i punti indicati, senza traffico live. Agenda invariata.`;
-  }catch{out.append(' OSRM non disponibile.')}
+  }catch(e){if(s.inputs===token)out.append(' OSRM non disponibile. '+ETDataChoice.problem(e))}
   finally{button.disabled=false}
  }
 };

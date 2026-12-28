@@ -60,5 +60,17 @@ async function ocr(module,prepare){
  try{last=Number(localStorage.getItem('et-ocr-date'))}catch{}
  return ask('ocr','device','',last);
 }
-window.ETDataChoice={ask,notice,ocr,stamp};
+function problem(e){
+ if(!navigator.onLine)return 'Sei offline.';
+ if(e.name==='AbortError')return 'Tempo di attesa esaurito.';
+ if(e.status===429)return 'HTTP 429 · troppe richieste. Riprova più tardi.';
+ if(e.status)return 'Risposta HTTP '+e.status+'.';
+ if(e.name==='QuotaExceededError'||e.name==='SecurityError')return 'Salvataggio locale non disponibile.';
+ if(e.name==='TypeError')return 'Connessione non riuscita. Possibili restrizioni di rete o del browser.';
+ return 'Risposta incompleta o non valida.';
+}
+function fallback(e,record){
+ return problem(e)+' '+(record?'Copia di '+record.label+' del '+stamp(record.time||record.fetchedAt)+' conservata. Potrebbe essere superata.':'Nessuna copia disponibile. Puoi continuare con il piano manuale.');
+}
+window.ETDataChoice={ask,notice,ocr,stamp,problem,fallback};
 })();

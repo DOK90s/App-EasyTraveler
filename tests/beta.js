@@ -27,7 +27,8 @@ window.addEventListener('load',()=>{
  <p>Circa 0,5 MB indicativi. Invia solo Edimburgo e coordinate pubbliche di prova a Open-Meteo, Wikipedia, Overpass e OSRM. I fornitori vedono l’indirizzo IP. Nessuna prenotazione inviata.</p>
  <button id="live-test">Avvia ora anche con rete mobile</button>
  <p>Per aspettare il Wi-Fi, chiudi questa sezione e riaprila quando vuoi.</p>
- <pre style="white-space:pre-wrap" role="status"></pre></details>`;
+ <div role="status" id="checks"></div>
+ <small>PASS indica una risposta utilizzabile in questo test. Orari e tariffe dei trasporti restano da verificare. SKIP indica un test saltato.</small></details>`;
  document.getElementById('content').before(panel);
  const state=panel.querySelector('#cache-state');
  state.textContent='Disponibilità offline da verificare.';
@@ -42,14 +43,34 @@ window.addEventListener('load',()=>{
   sessionStorage.setItem(sample,'yes');location.reload();
  };
  if(seed==='yes')planner();
- panel.querySelector('#live-test').onclick=async e=>{
-  const button=e.currentTarget,output=panel.querySelector('pre');
+ const button=panel.querySelector('#live-test'),output=panel.querySelector('#checks');
+ const labels={city:'Città · Open-Meteo',weather:'Meteo · Open-Meteo',places:'Luoghi · Wikipedia',restaurants:'Locali e aeroporto · Overpass',road:'Auto · OSRM'};
+ const results=new Map();
+ function show(){
+  output.replaceChildren();
+  for(const [id,{status,time}] of results){
+   const row=document.createElement('p');
+   row.textContent=labels[id]+' · '+status+(time?' · '+new Date(time).toLocaleString('it-IT'):'');
+   output.append(row);
+  }
+ }
+ button.onclick=async()=>{
+  const failed=[...results].filter(([,r])=>!r.status.startsWith('PASS')).map(([id])=>id);
+  const ids=failed.length?failed:Object.keys(labels);
+  if(!navigator.onLine){
+   for(const id of ids)results.set(id,{status:'SKIP · offline',time:Date.now()});
+   show();
+   return;
+  }
   button.disabled=true;
-  output.textContent='Controllo in corso…';
+  for(const id of ids)results.set(id,{status:'In corso…'});
+  show();
   try{
-   const result=await checkPublicServices();
-   output.textContent=new Date().toLocaleString('it-IT')+'\n'+result.map(([name,status])=>name+' · '+status).join('\n');
-  }finally{button.disabled=false}
+   await checkPublicServices(ids,(id,status,time)=>{results.set(id,{status,time});show()});
+  }finally{
+   button.textContent=[...results.values()].every(r=>r.status==='PASS')?'Ripeti tutti i test':'Riprova solo i test non riusciti';
+   button.disabled=false;
+  }
  };
 });
 })();

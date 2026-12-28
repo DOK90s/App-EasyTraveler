@@ -1,4 +1,4 @@
-async function checkPublicServices(){
+async function checkPublicServices(only=null, progress=()=>{}){
    const center={lat:55.9533,lon:-3.1883,label:'Edinburgh'};
    const airport={lat:55.95,lon:-3.36};
    const weather=ETWeather.create();
@@ -12,8 +12,13 @@ async function checkPublicServices(){
     },
     road:async()=> (await ETSearch.route([airport,center])).line.length>1
    };
-   return Promise.all(Object.entries(checks).map(async([name,fn])=>{
-    try{return [name,await fn()?'PASS':'FAIL · dati incompleti']}
-    catch(e){return [name,'FAIL · '+e.message]}
+   return Promise.all(Object.entries(checks).filter(([name])=>!only||only.includes(name)).map(async([name,fn])=>{
+    let status;
+    if(!navigator.onLine)status='SKIP · offline';
+    else
+    try{status=await fn()?'PASS':'FAIL · dati incompleti'}
+    catch(e){status='FAIL · '+ETDataChoice.problem(e)}
+    progress(name,status,Date.now());
+    return [name,status];
    }));
 }

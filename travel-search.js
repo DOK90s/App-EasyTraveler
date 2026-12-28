@@ -26,7 +26,7 @@ async function request(url){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
  try{
   const r=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});
-  if(!r.ok)throw Error('Servizio non disponibile');
+  if(!r.ok)throw Object.assign(Error('Servizio non disponibile'),{status:r.status});
   return await r.json();
  }finally{clearTimeout(timer)}
 }

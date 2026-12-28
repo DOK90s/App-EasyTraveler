@@ -72,6 +72,8 @@ const key='easytraveler-v5-trips-route-v9';
  await c.setOffline(true);
  await page.reload();
  await page.waitForLoadState('networkidle');
+ await page.evaluate(()=>ETSmartUI.open('weather'));
+ await page.locator('.smart-weather-days').waitFor();
  await open();
  await page.getByText('Museo test',{exact:true}).waitFor();
  await page.evaluate(()=>{ETPlannerUI.setText('Giorno 29 aeroporto alle 18:30');ETSmartUI.open('planner')});
