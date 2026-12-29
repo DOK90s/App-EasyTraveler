@@ -56,7 +56,7 @@ function body(s){
  </details></form>
  <small>${s.focus?'Prima · '+kinds[s.focus]:'Ordine della fonte'} · entro 900 m dal centro. Orari originali da verificare.</small>
  <div style="max-height:300px;overflow:auto">${ranked.slice(0,20).map(v=>`<article class="item"><b>${esc(v.name)}</b> · ${kinds[v.kind]} ${esc(v.cuisine)}<br>Orari · ${esc(v.hours||'ignoti')}<br><a href="https://www.openstreetmap.org/${esc(v.ref)}" target="_blank" rel="noreferrer">Fonte OSM</a>
- <button type="button" onclick="ETGeo.pick(${v.i},'food')">Per cena</button>
+ ${ETNavigation.button([v])}<button type="button" onclick="ETGeo.pick(${v.i},'food')">Per cena</button>
  <button type="button" onclick="ETGeo.pick(${v.i},'place')">Per la sosta</button></article>`).join('')||'Nessun locale'}</div>
  <button class="secondary" onclick="ETGeo.remove()">Elimina copia locale</button>`:''}
  <p>Per la mappa controlla le coordinate (latitudine, longitudine). Lascia vuoti i punti ignoti. Per l’hotel puoi indicare un incrocio vicino.</p>
@@ -66,7 +66,7 @@ function body(s){
   return `<label>${i+1} · ${esc(r.location)}<input name="p${i}" placeholder="lat, lon" value="${esc(s.inputs?.[i]?.name===r.location?s.inputs[i].value:point?point.lat+', '+point.lon:'')}"></label>`;
  }).join('')}
  ${list.filter(x=>x.kind==='airport').map(v=>`<button type="button" class="secondary" onclick="this.form.elements.p0.value='${Number(v.lat)}, ${Number(v.lon)}';this.form.dispatchEvent(new Event('input'))">Parti da ${esc(v.name)}</button>`).join('')}
- <button>Disegna offline</button><button name="road" value="yes">Calcola in auto con OSRM</button></form>
+ <button>Disegna offline</button><button name="external" value="yes">Apri punti nel navigatore</button><button name="road" value="yes">Calcola in auto con OSRM</button></form>
  <div id="geo-chart"></div>
  ${transport(s)}
  <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors · ODbL</a> · Overpass, OSRM. Centro città da Open-Meteo / GeoNames.</small>`;
@@ -145,6 +145,10 @@ window.ETGeo={card,
    const point=S.coord(x.value);
    if(!point){out.textContent='Coordinate non valide alla tappa '+(i+1);return}
    points.push({...point,n:i+1});
+  }
+  if(e.submitter?.name==='external'&&points.length){
+   if(points.length<s.rows.length&&!confirm('Mancano coordinate. Aprire solo le tappe '+points.map(p=>p.n).join(', ')+'?'))return;
+   ETNavigation.open(points,points.length===1?'place':'driving');return;
   }
   if(points.length<2){out.textContent='Servono almeno due punti.';return}
   out.innerHTML=S.chart(points)+'Tratteggio in linea d’aria. Solo tappe con coordinate. Nessun percorso calcolato.';
