@@ -124,3 +124,12 @@ body.dark .smart-urgent .smart-alert-tag{color:#f09485}body.dark .smart-summary 
 #data-choice::backdrop{background:rgba(15,26,30,.6)}
 #data-choice h2,#data-choice p{margin:0}
 #data-choice small{color:#615746}
+
+#et-navigation{box-sizing:border-box;width:min(94vw,420px);max-height:86vh;overflow:auto;overflow-wrap:anywhere;border:0;border-radius:20px;padding:20px;background:var(--panel);color:inherit}
+#et-navigation::backdrop{background:#0d252aa8}
+#et-navigation h2{margin:0 0 14px}
+#et-navigation .nav-services{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+#et-navigation button,#et-navigation select{min-height:44px;width:100%;padding:10px;font-size:16px}
+#et-navigation .nav-links{margin-top:16px}
+#et-navigation .nav-links a{display:block;color:inherit;font-weight:bold;text-decoration:underline;padding:14px 0}
+#et-navigation>button{margin-top:14px}
