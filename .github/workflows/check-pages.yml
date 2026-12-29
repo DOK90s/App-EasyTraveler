@@ -1,0 +1,26 @@
+name: Check public Pages files
+on:
+  push:
+    branches: [verify/pages-apple-20261229]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 89c9329876c9f4d2f8bfb1730915d0aaca57292e
+      - run: |
+          set -eu
+          base=https://dok90s.github.io/App-EasyTraveler/
+          for file in index.html sw.js navigation.js app.js design.css itinerary-route.js multileg.js route-ui.js smart-ui.js transport-core.js transport-ui.js travel-search-ui.js v5.js; do
+            curl -fsS --retry 3 --max-time 25 "$base$file?v=89c9329876c9f4d2f8bfb1730915d0aaca57292e" -o "$RUNNER_TEMP/public"
+            cmp "$file" "$RUNNER_TEMP/public"
+            echo "PASS $file"
+          done
+          curl -fsS "$base" -o "$RUNNER_TEMP/public"
+          cmp index.html "$RUNNER_TEMP/public"
