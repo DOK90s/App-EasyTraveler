@@ -6,7 +6,15 @@ async function check(manual=false){if(!registration||!navigator.onLine||checking
 window.ETUpdate={check(){check(true)}};
 window.addEventListener('online',()=>{update();check(false)});window.addEventListener('offline',update);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check(false)});update();
 if('serviceWorker' in navigator&&window.isSecureContext){
- navigator.serviceWorker.addEventListener('controllerchange',()=>{const next=navigator.serviceWorker.controller;if(currentController&&next!==currentController)notice('Aggiornamento EasyTraveler pronto.',true);currentController=next});
- window.addEventListener('load',async()=>{try{registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});registration.addEventListener('updatefound',()=>{const w=registration.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)notice('Aggiornamento pronto o in attivazione.',true)})});if(registration.waiting)notice('Aggiornamento pronto.',true);check(false)}catch(e){console.warn('Offline cache non attiva',e)}})
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{const next=navigator.serviceWorker.controller;if(currentController&&next&&next!==currentController){
+  const ready=()=>{
+   if(next.state==='activated'&&navigator.serviceWorker.controller===next)notice('Aggiornamento EasyTraveler pronto.',true);
+   if(next.state==='activated'||next.state==='redundant')next.removeEventListener('statechange',ready);
+  };
+  next.addEventListener('statechange',ready);
+  ready();
+ }
+ currentController=next});
+ window.addEventListener('load',async()=>{try{registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});registration.addEventListener('updatefound',()=>{const w=registration.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)notice('Attivazione aggiornamento in corso.',false)})});if(registration.waiting)notice('Attivazione aggiornamento in corso.',false);check(false)}catch(e){console.warn('Offline cache non attiva',e)}})
 }
 })();
