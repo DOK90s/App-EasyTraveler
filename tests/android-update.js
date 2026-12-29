@@ -19,9 +19,21 @@ const assert=require('node:assert/strict');
    return localStorage.getItem(k);
   },key);
   assert.equal(JSON.parse(data).trips[0].destination,"Edimburgo");
-  for(const file of ['index.html','navigation.js','sw.js'])fs.copyFileSync(file,dir+'/'+file);
-  await p.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-  await p.waitForFunction(async()=>await caches.has('easytraveler-v5-18')&&!await caches.has('easytraveler-v5-17'));
+  for(const file of ['index.html','navigation.js','register.js','sw.js'])fs.copyFileSync(file,dir+'/'+file);
+  await p.evaluate(async()=>{
+   const changed=new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('controllerchange timeout')),60000);
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{clearTimeout(timer);resolve()},{once:true});
+   });
+   await (await navigator.serviceWorker.ready).update();
+   await changed;
+  });
+  for(let n=0;n<100;n++){
+   if(await p.evaluate(async()=>navigator.serviceWorker.controller.state==="activated"&&!await caches.has("easytraveler-v5-17")))break;
+   await new Promise(resolve=>setTimeout(resolve,300));
+  }
+  const cachesAfter=await p.evaluate(()=>caches.keys());
+  assert.ok(cachesAfter.includes('easytraveler-v5-18')&&!cachesAfter.includes('easytraveler-v5-17'));
   await p.reload({waitUntil:'networkidle'});
   assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),JSON.parse(data));
   await p.evaluate(()=>ETNavigation.open(['Edimburgo']));
