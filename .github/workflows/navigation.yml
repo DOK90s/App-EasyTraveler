@@ -1,7 +1,7 @@
 name: Navigation
 on:
   push:
-    branches: [feature/apple-maps]
+    branches: [feature/apple-maps, feature/android-pwa]
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: node --test tests/*.test.cjs
       - run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
@@ -23,3 +24,6 @@ jobs:
           sleep 1
           node tests/navigation-browser.js webkit
           node tests/navigation-browser.js chromium
+          node tests/navigation-browser.js chromium "Pixel 5"
+          node tests/navigation-browser.js chromium "Galaxy S9+"
+          node tests/android-update.js

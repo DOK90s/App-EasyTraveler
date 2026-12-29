@@ -97,7 +97,15 @@ function open(values,mode='place',provider=preferred()){
   }
   const m=select.value;
   if(!navigator.onLine)add('p','Sei offline. Le tappe restano qui. Per la navigazione servono mappe già scaricate o una connessione.');
-  if(provider==='apple'&&m==='bicycling')add('p','La bici richiede iOS 18.4 o successivo e copertura locale. Verifica la modalità in Mappe.');
+  if(provider==='apple'&&/Android/i.test(navigator.userAgent)){
+   add('p','Su Android Mappe di Apple si apre sul web. Se il browser o la modalità non sono supportati, scegli Google Maps.');
+   if(m==='bicycling'){
+    const fallback=add('button','Usa Google Maps per la bici');
+    fallback.type='button';
+    fallback.onclick=()=>{dialog.querySelector('[data-provider=google]').click()};
+    return;
+   }
+  }else if(provider==='apple'&&m==='bicycling')add('p','La bici richiede iOS 18.4 o successivo e copertura locale. Verifica la modalità in Mappe.');
   const split=points.length>2&&!link(provider,points,m);
   if(split)add('p','Apri una tratta alla volta, nell’ordine indicato.');
   if(points.length===1&&m!=='place')add('small','La partenza viene scelta nel navigatore.');
